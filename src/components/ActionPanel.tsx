@@ -6,7 +6,8 @@
  */
 import { Plug, RefreshCw, Unplug, Usb } from 'lucide-react';
 import type { AtBridge } from '../bridge/useAtBridge';
-import type { PortSettings, RunProgress, Sequence } from '../types';
+import type { ExportResult, PortSettings, RunProgress, Sequence } from '../types';
+import { ExportButtons, type ExportKind } from './ExportButtons';
 import { PortSettingsCard } from './PortSettingsCard';
 import { SequenceControls } from './SequenceControls';
 import { StatusDot } from './StatusDot';
@@ -24,6 +25,8 @@ interface ActionPanelProps {
   running: boolean;
   canRun: boolean;
   onRunToggle: () => void;
+  hasData: boolean;
+  onExport: (kind: ExportKind) => Promise<ExportResult | null>;
 }
 
 export function ActionPanel({
@@ -38,6 +41,8 @@ export function ActionPanel({
   running,
   canRun,
   onRunToggle,
+  hasData,
+  onExport,
 }: ActionPanelProps) {
   const { port, bridgeState } = bridge;
   const bridgeReady = bridgeState === 'connected';
@@ -135,6 +140,10 @@ export function ActionPanel({
         canRun={canRun}
         onRunToggle={onRunToggle}
       />
+
+      <div className="mx-4 mb-4 h-px bg-[#1e2230]" />
+
+      <ExportButtons hasData={hasData} onExport={onExport} />
 
       <div className="mt-auto p-5 border-t border-[#1e2230]">
         <p className="text-[11px] text-[#3a4058] leading-relaxed">

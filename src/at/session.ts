@@ -10,6 +10,7 @@
 import type { AtExchange, ExchangeStatus, LineEnding, LogEntry, LogKind } from '../types';
 import { LineAssembler, type AssembledLine } from './lineAssembler';
 import { classifyLine, parseFinalResult } from './responseParser';
+import { decodeCsimCommand, decodeCsimResponse, isCsimCommand } from './csim';
 import { bytesToHex, bytesToText, hexToBytes, spacedHex, textToBytes } from '../utils/hex';
 import { formatTimestamp } from '../utils/time';
 
@@ -228,7 +229,11 @@ export class AtSession {
   private finish(pending: Pending, status: ExchangeStatus, final: string, t: number) {
     if (pending.timer !== null) clearTimeout(pending.timer);
     if (this.pending === pending) this.pending = null;
-    const updated = this.updateExchange(pending.exchangeId, ex => ({ ...ex, status, final, finishedAt: t }));
+    const updated = this.updateExchange(pending.exchangeId, ex => {
+      const done: AtExchange = { ...ex, status, final, finishedAt: t };
+      if (ex.csim) done.csim = { ...ex.csim, response: decodeCsimResponse(ex.lines) };
+      return done;
+    });
     this.changed();
     pending.resolve?.(updated ?? this.lostExchange(pending.exchangeId, status, final, t));
   }
@@ -302,6 +307,10 @@ export class AtSession {
       status: 'pending',
       ...(external ? { external: true } : {}),
     };
+    if (!hex && isCsimCommand(command)) {
+      const decoded = decodeCsimCommand(command);
+      if (decoded) exchange.csim = { command: decoded, response: null };
+    }
     this.exchanges.push(exchange);
     if (this.exchanges.length > this.maxEntries) this.exchanges.splice(0, this.exchanges.length - this.maxEntries);
     this.changed();

@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, ListChecks, Terminal } from 'lucide-react';
 import { ActionPanel } from './components/ActionPanel';
-import { EmptyState } from './components/EmptyState';
+import { ApduView } from './components/ApduView';
+import type { ExportKind } from './components/ExportButtons';
 import { SequenceView } from './components/SequenceView';
 import { TerminalView } from './components/TerminalView';
 import { useAtBridge } from './bridge/useAtBridge';
@@ -15,11 +16,14 @@ import { getSequence } from './bridge/bridgeClient';
 import { DEFAULT_TIMEOUT_MS } from './at/session';
 import { emptySequence, parseIni } from './sequence/iniParser';
 import { runnableRows, startRun, type RunHandle } from './sequence/runner';
-import { formatDuration } from './utils/time';
+import { formatDuration, formatFileStamp } from './utils/time';
+import { csimExchanges, formatApduTable, formatLog, formatMeCardTrace } from './utils/exporters';
+import { saveExportFile } from './utils/saveFile';
 import {
   DEFAULT_PORT_SETTINGS,
   DEFAULT_UI_SETTINGS,
   type PortSettings,
+  type ExportResult,
   type RunProgress,
   type Sequence,
   type TabId,
@@ -42,6 +46,8 @@ function App() {
   const [sequenceError, setSequenceError] = useState('');
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const runRef = useRef<RunHandle | null>(null);
+  // Exports are named after the last sequence run, or timestamped.
+  const [exportBaseName, setExportBaseName] = useState<string | null>(null);
   const activeTab = ui.activeTab;
   const running = progress?.state === 'running' || progress?.state === 'stopping';
   const portOpen = bridge.port.state === 'open';
@@ -106,6 +112,7 @@ function App() {
       return;
     }
     const count = runnableRows(sequence).length;
+    setExportBaseName(sequence.fileName.replace(/\.[^.]+$/, ''));
     session.info(`Run started — ${sequence.fileName} · ${count} command(s) × ${sequence.runTimes}`);
     const handle = startRun(sequence, session, setProgress);
     runRef.current = handle;
@@ -118,6 +125,25 @@ function App() {
       else session.info(`Run failed at command ${final.failedAt ?? final.index} — ${counts}`);
     });
   }, [portOpen, sequence, session]);
+
+  const handleExport = useCallback(
+    async (kind: ExportKind): Promise<ExportResult | null> => {
+      const { entries, exchanges } = session.getSnapshot();
+      const base = exportBaseName ?? `atcom_${formatFileStamp(new Date())}`;
+      if (kind === 'log') {
+        const visible = entries.filter(e => ui.showEcho || !e.echo);
+        const destination = await saveExportFile(formatLog(visible, { includeEcho: ui.showEcho }), `${base}_log.txt`);
+        return { count: visible.length, destination };
+      }
+      const count = csimExchanges(exchanges).length;
+      if (count === 0) return { count: 0, destination: null };
+      if (kind === 'table') {
+        return { count, destination: await saveExportFile(formatApduTable(exchanges), `${base}_Table.txt`) };
+      }
+      return { count, destination: await saveExportFile(formatMeCardTrace(exchanges), `${base}_MECARD.txt`) };
+    },
+    [exportBaseName, session, ui.showEcho]
+  );
 
   return (
     <div className="h-screen flex flex-col bg-[#0b0e17] text-[#e4e6ed] overflow-hidden">
@@ -177,11 +203,7 @@ function App() {
           />
         </div>
         <div className={`flex-1 min-w-0 ${activeTab === 'apdu' ? 'flex' : 'hidden'}`}>
-          <EmptyState
-            icon={FileText}
-            title="No AT+CSIM exchange yet"
-            hint="AT+CSIM commands and their responses appear here as APDU exchanges"
-          />
+          <ApduView exchanges={snapshot.exchanges} />
         </div>
         <ActionPanel
           bridge={bridge}
@@ -195,6 +217,8 @@ function App() {
           running={running}
           canRun={canRun}
           onRunToggle={handleRunToggle}
+          hasData={snapshot.entries.length > 0}
+          onExport={handleExport}
         />
       </div>
     </div>

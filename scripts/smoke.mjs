@@ -99,7 +99,13 @@ async function main() {
 
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch({ headless: !HEADED });
-  const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1500, height: 900 }, acceptDownloads: true });
+  // No native save dialog in automation: exports fall back to downloads.
+  await context.addInitScript(() => {
+    delete window.showSaveFilePicker;
+    delete Window.prototype.showSaveFilePicker;
+  });
+  const page = await context.newPage();
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
 
@@ -149,8 +155,41 @@ async function main() {
         `status words ${sws.join(', ')} (9000 except the unknown INS 0x00 → 6D00)`
       );
     } else {
-      log('APDU tab not implemented yet — skipped');
+      check(false, 'APDU tab lists the AT+CSIM exchanges');
     }
+
+    // --- exports ------------------------------------------------------------
+    const exported = {};
+    for (const [label, key] of [
+      ['Export log', 'log'],
+      ['Export APDU table', 'table'],
+      ['Export ME/CARD trace', 'mecard'],
+    ]) {
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label }).click()]);
+      const path = await download.path();
+      const { readFileSync } = await import('fs');
+      exported[key] = { name: download.suggestedFilename(), content: readFileSync(path, 'utf8') };
+    }
+    check(exported.log.name === 'SGP32_Local_Polling_log.txt', `log file name ${exported.log.name}`);
+    check(
+      exported.log.content.includes('  >>  AT+CSIM=10,"0070000001"') && exported.log.content.includes('  <<  +CSIM: 6,"019000"'),
+      'log contains the TX and RX lines'
+    );
+    const tableLines = exported.table.content.split('\n');
+    check(
+      exported.table.name === 'SGP32_Local_Polling_Table.txt' &&
+        tableLines[0] === 'ETSI Instruction\tTimestamp\tAPDU Command\tAPDU Response' &&
+        tableLines.length === 6 &&
+        /^MANAGE CHANNEL \(open\)\t[\d:.]+\t0070000001\t019000$/.test(tableLines[1]),
+      `APDU table: header + 5 rows (${tableLines.length} lines)`
+    );
+    const blocks = exported.mecard.content.match(/^>>> ME -> CARD >+ [\d:.]+$/gm) ?? [];
+    check(
+      exported.mecard.name === 'SGP32_Local_Polling_MECARD.txt' && blocks.length === 5 && exported.mecard.content.includes('\r\n01 90 00 \r\nOK\r\n'),
+      `ME/CARD trace: 5 ME -> CARD blocks (${blocks.length})`
+    );
+    const cards = await page.getByTestId('export-results').innerText();
+    check(/5 APDU exchanges exported/.test(cards), 'export result cards shown');
 
     // --- quectel_EG915U.ini -----------------------------------------------
     log('running quectel_EG915U.ini');
