@@ -15,13 +15,23 @@ import { useAtBridge } from './bridge/useAtBridge';
 import { getSequence } from './bridge/bridgeClient';
 import { DEFAULT_TIMEOUT_MS } from './at/session';
 import { emptySequence, parseIni } from './sequence/iniParser';
+import { writeIni } from './sequence/iniWriter';
 import { runnableRows, startRun, type RunHandle } from './sequence/runner';
 import { formatDuration, formatFileStamp } from './utils/time';
 import { csimExchanges, formatApduTable, formatLog, formatMeCardTrace } from './utils/exporters';
 import { saveExportFile } from './utils/saveFile';
 import {
-  DEFAULT_PORT_SETTINGS,
-  DEFAULT_UI_SETTINGS,
+  loadInputHistory,
+  loadLastSequenceName,
+  loadPortSettings,
+  loadUiSettings,
+  saveInputHistory,
+  saveLastSequenceName,
+  savePortSettings,
+  saveUiSettings,
+} from './utils/storage';
+import {
+  type ExportDestination,
   type PortSettings,
   type ExportResult,
   type RunProgress,
@@ -39,9 +49,9 @@ const TABS: { id: TabId; label: string; icon: typeof FileText }[] = [
 function App() {
   const bridge = useAtBridge();
   const { session, snapshot, ports } = bridge;
-  const [portSettings, setPortSettings] = useState<PortSettings>(DEFAULT_PORT_SETTINGS);
-  const [ui, setUi] = useState<UiSettings>(DEFAULT_UI_SETTINGS);
-  const [history, setHistory] = useState<string[]>([]);
+  const [portSettings, setPortSettings] = useState<PortSettings>(loadPortSettings);
+  const [ui, setUi] = useState<UiSettings>(loadUiSettings);
+  const [history, setHistory] = useState<string[]>(loadInputHistory);
   const [sequence, setSequence] = useState<Sequence | null>(null);
   const [sequenceError, setSequenceError] = useState('');
   const [progress, setProgress] = useState<RunProgress | null>(null);
@@ -70,6 +80,10 @@ function App() {
     session.lineEnding = ui.lineEnding;
   }, [session, ui.lineEnding]);
 
+  useEffect(() => savePortSettings(portSettings), [portSettings]);
+  useEffect(() => saveUiSettings(ui), [ui]);
+  useEffect(() => saveInputHistory(history), [history]);
+
   const handleSend = useCallback(
     (text: string, options: { enter: boolean; hex: boolean }) => {
       session
@@ -82,24 +96,46 @@ function App() {
   const handleClear = useCallback(() => session.clear(), [session]);
 
   const loadSequence = useCallback(
-    (content: string, name: string) => {
+    (content: string, name: string, options: { fromRepository?: boolean; showTab?: boolean } = {}) => {
       setSequence(parseIni(content, name));
       setSequenceError('');
       setProgress(null);
-      updateUi({ activeTab: 'sequence' });
+      // Only a repository file can be reloaded by name on the next visit.
+      saveLastSequenceName(options.fromRepository ? name : null);
+      if (options.showTab ?? true) updateUi({ activeTab: 'sequence' });
     },
     [updateUi]
   );
 
   const pickSequence = useCallback(
-    (name: string) => {
+    (name: string, showTab = true) => {
       getSequence(name).then(
-        content => loadSequence(content, name),
+        content => loadSequence(content, name, { fromRepository: true, showTab }),
         (err: unknown) => setSequenceError(err instanceof Error ? err.message : String(err))
       );
     },
     [loadSequence]
   );
+
+  // Reload the last sequence picked from the repository, once, on startup.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || bridge.sequences.length === 0) return;
+    restoredRef.current = true;
+    const last = loadLastSequenceName();
+    if (!sequence && last && bridge.sequences.some(s => s.name === last)) pickSequence(last, false);
+  }, [bridge.sequences, pickSequence, sequence]);
+
+  const handleSaveIni = useCallback(async (): Promise<ExportDestination | null> => {
+    if (!sequence) return null;
+    const name = /\.ini$/i.test(sequence.fileName) ? sequence.fileName : `${sequence.fileName}.ini`;
+    const destination = await saveExportFile(writeIni(sequence), name, 'QCOM sequence', '.ini');
+    if (destination?.kind === 'picker') {
+      setSequence(prev => (prev ? { ...prev, fileName: destination.fileName } : prev));
+      void bridge.refreshSequences();
+    }
+    return destination;
+  }, [bridge, sequence]);
 
   const handleRunToggle = useCallback(() => {
     if (runRef.current) {
@@ -199,7 +235,9 @@ function App() {
             onClear={() => {
               setSequence(null);
               setProgress(null);
+              saveLastSequenceName(null);
             }}
+            onSave={handleSaveIni}
           />
         </div>
         <div className={`flex-1 min-w-0 ${activeTab === 'apdu' ? 'flex' : 'hidden'}`}>

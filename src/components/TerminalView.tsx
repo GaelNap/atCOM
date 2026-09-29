@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Send, Terminal, Trash2 } from 'lucide-react';
-import type { LogEntry, LogKind, PortSettings, UiSettings } from '../types';
+import type { LineEnding, LogEntry, LogKind, PortSettings, UiSettings } from '../types';
 import type { PortState } from '../bridge/useAtBridge';
 import { describeFinalResult } from '../at/responseParser';
 import { hexToBytes, spacedHex } from '../utils/hex';
@@ -14,6 +14,7 @@ import { formatSerialSettings } from '../utils/portFormat';
 import { EmptyState } from './EmptyState';
 import { StatusDot, type DotTone } from './StatusDot';
 import { Checkbox, FilterInput, GhostButton, HEADER_CELL, INPUT_CLASS } from './ui';
+import { HISTORY_MAX } from '../utils/storage';
 
 const TYPE_BADGES: Record<LogKind, string> = {
   TX: 'bg-[#0d1f33] text-[#93c5fd] border-[#1e3a5f]',
@@ -33,7 +34,6 @@ const TEXT_COLORS: Record<LogKind, string> = {
   INFO: 'italic text-[#8b92a8]',
 };
 
-const HISTORY_MAX = 50;
 
 interface TerminalViewProps {
   entries: LogEntry[];
@@ -134,8 +134,8 @@ export function TerminalView({
 
   const send = () => {
     const text = input.trim();
-    if (!isOpen) return;
-    if (!text && !ui.sendWithEnter) return;
+    // An empty line gets no final result code from a modem: nothing to send.
+    if (!isOpen || !text) return;
     if (ui.sendHex) {
       try {
         hexToBytes(text);
@@ -351,6 +351,18 @@ export function TerminalView({
             label="Send with Enter"
             title="Append a carriage return (the modem's line ending) after the command"
           />
+          <select
+            value={ui.lineEnding}
+            onChange={e => onUiChange({ lineEnding: e.target.value as LineEnding })}
+            disabled={!ui.sendWithEnter}
+            title="Line ending appended by Send with Enter (and by sequence rows with Enter)"
+            aria-label="Line ending"
+            className="px-2 py-1 bg-[#161a26] border border-[#252a3a] rounded-lg text-[11px] text-[#8b92a8] font-mono focus:outline-none focus:border-[#3b82f6] disabled:opacity-40"
+          >
+            <option value="cr">CR</option>
+            <option value="crlf">CRLF</option>
+            <option value="lf">LF</option>
+          </select>
           <Checkbox
             checked={ui.sendHex}
             onChange={sendHex => onUiChange({ sendHex })}

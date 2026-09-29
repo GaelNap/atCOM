@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListChecks, Plus, Save, Trash2, X } from 'lucide-react';
-import type { RowStatus, RunProgress, Sequence, SequenceRow } from '../types';
+import type { ExportDestination, RowStatus, RunProgress, Sequence, SequenceRow } from '../types';
 import { EmptyState } from './EmptyState';
 import { Checkbox, FilterInput, GhostButton, HEADER_CELL } from './ui';
 
@@ -34,7 +34,18 @@ interface SequenceViewProps {
   onChange: (sequence: Sequence) => void;
   onNew: () => void;
   onClear: () => void;
-  onSave?: () => void;
+  onSave?: () => Promise<ExportDestination | null>;
+}
+
+/** Command tooltip: its name and the optional per-row keys of the INI. */
+function rowTooltip(row: SequenceRow): string {
+  return [
+    row.name || row.command,
+    row.timeoutMs !== null ? `timeout ${row.timeoutMs} ms` : '',
+    row.expect ? `expect /${row.expect}/` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** Parses a number input: '' gives null, anything else a non-negative integer. */
@@ -79,6 +90,7 @@ function ToolbarNumber({
 export function SequenceView({ sequence, progress, running, onChange, onNew, onClear, onSave }: SequenceViewProps) {
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const rowRefs = useRef(new Map<number, HTMLDivElement>());
 
   const currentRowId = running ? (progress?.currentRowId ?? null) : null;
@@ -123,6 +135,18 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
         { id, section, enabled: true, command: '', delayMs: null, hex: false, enter: true, timeoutMs: null, name: '', expect: '' },
       ],
     });
+  };
+
+  const handleSave = async () => {
+    if (!onSave) return;
+    try {
+      const destination = await onSave();
+      if (!destination) setSaveMessage({ ok: false, text: 'Save cancelled — nothing written.' });
+      else if (destination.kind === 'picker') setSaveMessage({ ok: true, text: `Saved as ${destination.fileName}` });
+      else setSaveMessage({ ok: true, text: `${destination.fileName} sent to your browser downloads` });
+    } catch (err) {
+      setSaveMessage({ ok: false, text: `Save failed — ${err instanceof Error ? err.message : String(err)}` });
+    }
   };
 
   const enabledCount = rows.filter(r => r.enabled).length;
@@ -182,7 +206,7 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
             Add
           </GhostButton>
           {onSave && (
-            <GhostButton icon={Save} onClick={onSave} disabled={rows.length === 0} title="Save the list as a QCOM-compatible .ini">
+            <GhostButton icon={Save} onClick={() => void handleSave()} disabled={rows.length === 0} title="Save the list as a QCOM-compatible .ini">
               Save .ini
             </GhostButton>
           )}
@@ -191,6 +215,11 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
           </GhostButton>
           <FilterInput value={filter} onChange={setFilter} placeholder="Filter commands…" />
         </div>
+        {saveMessage && (
+          <p className={`text-xs mt-2 ${saveMessage.ok ? 'text-[#6ee7b7]' : 'text-[#fcd34d]'}`} data-testid="save-message">
+            {saveMessage.text}
+          </p>
+        )}
       </div>
 
       <div className={`grid ${GRID} bg-[#161a26] border-b border-[#1e2230] shrink-0`}>
@@ -257,7 +286,7 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
                   value={row.command}
                   disabled={running}
                   onChange={e => updateRow(row.id, { command: e.target.value })}
-                  title={row.name || row.command}
+                  title={rowTooltip(row)}
                   placeholder="AT command…"
                   spellCheck={false}
                   className={`${CELL_INPUT} text-[#5eead4]`}

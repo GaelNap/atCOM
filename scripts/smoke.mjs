@@ -104,6 +104,8 @@ async function main() {
   await context.addInitScript(() => {
     delete window.showSaveFilePicker;
     delete Window.prototype.showSaveFilePicker;
+    delete window.showOpenFilePicker;
+    delete Window.prototype.showOpenFilePicker;
   });
   const page = await context.newPage();
   const pageErrors = [];
@@ -209,6 +211,40 @@ async function main() {
     await page.getByRole('button', { name: 'Close port' }).click();
     await page.getByRole('button', { name: 'Open port' }).waitFor({ timeout: 5000 });
     check(true, 'port closed');
+
+    // --- persistence --------------------------------------------------------
+    log('checking persistence and Save .ini');
+    await page.getByLabel('Baudrate').selectOption('9600');
+    await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+    await page.getByLabel('Show time').uncheck();
+    await page.reload();
+    await page.getByText('Bridge connected').waitFor({ timeout: 10000 });
+    check((await page.getByLabel('Baudrate').inputValue()) === '9600', 'reload keeps the baudrate (9600)');
+    check((await page.getByLabel('Show time').isChecked()) === false, 'reload keeps the "Show time" toggle');
+    await page.getByRole('button', { name: 'Sequence', exact: true }).click();
+    await page.locator('#sequence-view').getByText('quectel_EG915U.ini').waitFor({ timeout: 5000 });
+    check(true, 'reload restores the last repository sequence');
+
+    // --- Save .ini, then load the saved file -------------------------------
+    const rowState = () =>
+      page.locator('[data-testid=sequence-rows] > div.grid').evaluateAll(rows =>
+        rows.map(r => {
+          const inputs = r.querySelectorAll('input');
+          return [inputs[0].checked, inputs[1].value, inputs[2].checked, inputs[3].checked, inputs[4].value].join('|');
+        })
+      );
+    await page.getByLabel('Enable command 1', { exact: true }).uncheck();
+    await page.locator('[data-testid=sequence-rows] > div.grid').nth(1).locator('input[type=text]').first().fill('AT+CSQ');
+    const before = await rowState();
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save .ini' }).click()]);
+    const savedPath = await saved.path();
+    check(saved.suggestedFilename() === 'quectel_EG915U.ini', `Save .ini offers ${saved.suggestedFilename()}`);
+    await page.getByRole('button', { name: 'Clear' }).click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Load sequence (.ini)' }).click()]);
+    await chooser.setFiles({ name: 'saved.ini', mimeType: 'text/plain', buffer: (await import('fs')).readFileSync(savedPath) });
+    await page.locator('#sequence-view').getByText('saved.ini').waitFor({ timeout: 5000 });
+    const after = await rowState();
+    check(JSON.stringify(after) === JSON.stringify(before), `saved and reloaded list is identical (${after.length} rows)`);
     check(pageErrors.length === 0, `no page errors${pageErrors.length ? `: ${pageErrors.join('; ')}` : ''}`);
   } finally {
     await browser.close();

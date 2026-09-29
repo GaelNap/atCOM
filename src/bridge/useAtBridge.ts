@@ -251,9 +251,12 @@ export function useAtBridge(): AtBridge {
   const setSignals = useCallback(
     async (signals: { dtr?: boolean; rts?: boolean }) => {
       if (portRef.current.state !== 'open') return;
+      const defined: { dtr?: boolean; rts?: boolean } = {};
+      if (typeof signals.dtr === 'boolean') defined.dtr = signals.dtr;
+      if (typeof signals.rts === 'boolean') defined.rts = signals.rts;
       try {
-        await postSignals(signals);
-        setPort(p => (p.settings ? { ...p, settings: { ...p.settings, ...signals } } : p));
+        await postSignals(defined);
+        setPort(p => (p.settings ? { ...p, settings: { ...p.settings, ...defined } } : p));
       } catch (err) {
         setPort(p => ({ ...p, error: err instanceof Error ? err.message : String(err) }));
       }
