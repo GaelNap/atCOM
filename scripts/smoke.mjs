@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+/**
+ * End-to-end smoke test of atCOM with the fake modem, in a real browser:
+ * starts the bridge (--fake) and `vite preview`, opens the app, opens FAKE0,
+ * runs SGP32_Local_Polling.ini from the repository list and checks the
+ * Sequence, Terminal and APDU tabs, then runs quectel_EG915U.ini (unknown
+ * commands must fail without stopping the run).
+ *
+ * Usage:  npm run build && node scripts/smoke.mjs [--headed]
+ *
+ * Needs Playwright with Chromium: a local `npm i -D playwright` or a global
+ * install is used, whichever is found.
+ */
+import { spawn, execSync } from 'child_process';
+import { existsSync } from 'fs';
+import { createRequire } from 'module';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const BRIDGE = 'http://127.0.0.1:8733';
+const PREVIEW_PORT = 4179;
+const APP = `http://localhost:${PREVIEW_PORT}`;
+const HEADED = process.argv.includes('--headed');
+
+const children = [];
+let failures = 0;
+
+function log(msg) {
+  console.log(`[smoke] ${msg}`);
+}
+
+function check(condition, message) {
+  if (condition) {
+    console.log(`  ✓ ${message}`);
+  } else {
+    failures++;
+    console.log(`  ✗ ${message}`);
+  }
+}
+
+async function loadPlaywright() {
+  try {
+    return await import('playwright');
+  } catch {
+    // Fall back to a global install (npm root -g).
+    const globalRoot = execSync('npm root -g', { encoding: 'utf8' }).trim();
+    const require = createRequire(join(globalRoot, 'noop.js'));
+    return require('playwright');
+  }
+}
+
+function start(name, command, args) {
+  const child = spawn(command, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', d => (output += d));
+  child.stderr.on('data', d => (output += d));
+  child.on('exit', code => {
+    if (code && code !== 0 && !child.killed) log(`${name} exited with code ${code}:\n${output}`);
+  });
+  children.push(child);
+  return child;
+}
+
+async function waitFor(url, what, timeoutMs = 15000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // not up yet
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  throw new Error(`${what} did not start (${url})`);
+}
+
+function cleanup() {
+  for (const child of children) child.kill();
+}
+
+async function main() {
+  if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
+    throw new Error('dist/ is missing — run `npm run build` first');
+  }
+  try {
+    await fetch(`${BRIDGE}/status`);
+    throw new Error(`something already listens on ${BRIDGE} — stop the running atCOM bridge first`);
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('something')) throw err;
+  }
+
+  log('starting the bridge (--fake) and vite preview');
+  start('bridge', process.execPath, ['local-bridge/atcom-bridge.mjs', '--fake', '--sequences', './sequences']);
+  start('preview', process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PREVIEW_PORT), '--strictPort']);
+  await waitFor(`${BRIDGE}/status`, 'bridge');
+  await waitFor(APP, 'vite preview');
+
+  const { chromium } = await loadPlaywright();
+  const browser = await chromium.launch({ headless: !HEADED });
+  const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
+
+  try {
+    await page.goto(APP);
+    await page.getByText('Bridge connected').waitFor({ timeout: 10000 });
+    check(true, 'bridge connected');
+
+    await page.getByLabel('Port', { exact: true }).selectOption('FAKE0');
+    await page.getByRole('button', { name: 'Open port' }).click();
+    await page.getByRole('button', { name: 'Close port' }).waitFor({ timeout: 5000 });
+    check(true, 'FAKE0 opened');
+
+    // --- SGP32_Local_Polling.ini ------------------------------------------
+    log('running SGP32_Local_Polling.ini');
+    await page.getByLabel('Sequences in the repository').selectOption('SGP32_Local_Polling.ini');
+    await page.locator('#sequence-view').waitFor();
+    await page.getByRole('button', { name: 'Run sequence' }).click();
+    const progress = page.getByTestId('run-progress');
+    await progress.getByText(/Done in/).waitFor({ timeout: 20000 });
+    check(true, `progress card: ${(await progress.innerText()).replace(/\s+/g, ' ')}`);
+
+    const statuses = await page.locator('[data-testid=sequence-rows] [data-row-status]').evaluateAll(els =>
+      els.map(e => e.getAttribute('data-row-status'))
+    );
+    check(statuses.length === 5 && statuses.every(s => s === 'ok'), `5 rows OK (${statuses.join(', ')})`);
+
+    await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+    const terminal = await page.locator('[data-testid=terminal-rows] > div.grid').allInnerTexts();
+    const csimLines = terminal.filter(t => /\bRX\b[\s\S]*\+CSIM:/.test(t));
+    check(csimLines.length === 5, `terminal shows 5 +CSIM: lines (${csimLines.length})`);
+
+    const apduTab = page.getByRole('button', { name: 'APDU exchanges', exact: true });
+    await apduTab.click();
+    const apduRows = page.locator('[data-testid=apdu-rows] > div.grid');
+    if ((await apduRows.count()) > 0) {
+      const rows = await apduRows.allInnerTexts();
+      check(rows.length === 5, `APDU tab lists 5 exchanges (${rows.length})`);
+      const names = rows.map(r => r.split('\n').map(s => s.trim()).filter(Boolean)[1] ?? '');
+      check(
+        /MANAGE CHANNEL/.test(rows[0]) && /SELECT/.test(rows[1]) && /INS 0x00/.test(rows[2]) && /STATUS/.test(rows[4]),
+        `instruction names: ${names.join(' | ')}`
+      );
+      const sws = await page.locator('[data-testid=apdu-rows] [data-sw]').evaluateAll(els => els.map(e => e.getAttribute('data-sw')));
+      check(
+        sws.join(',') === '9000,9000,6D00,9000,9000',
+        `status words ${sws.join(', ')} (9000 except the unknown INS 0x00 → 6D00)`
+      );
+    } else {
+      log('APDU tab not implemented yet — skipped');
+    }
+
+    // --- quectel_EG915U.ini -----------------------------------------------
+    log('running quectel_EG915U.ini');
+    await page.getByLabel('Sequences in the repository').selectOption('quectel_EG915U.ini');
+    await page.locator('#sequence-view').waitFor();
+    await page.getByRole('button', { name: 'Run sequence' }).click();
+    await progress.getByText(/Done in/).waitFor({ timeout: 30000 });
+    const eg = await page.locator('[data-testid=sequence-rows] [data-row-status]').evaluateAll(els =>
+      els.map(e => e.getAttribute('data-row-status'))
+    );
+    const ran = eg.filter(s => s !== 'skip');
+    check(ran.length === 7, `only the 7 enabled rows ran (${ran.length})`);
+    check(eg[0] === 'ok' && ran.slice(1).every(s => s === 'error'), `AT → OK, unknown commands → ERR (${ran.join(', ')})`);
+    check(eg.filter(s => s === 'skip').length === 15, 'disabled rows show SKIP');
+    check(/✗ 6/.test(await progress.innerText()), 'the run went on after the errors (✗ 6)');
+
+    await page.getByRole('button', { name: 'Close port' }).click();
+    await page.getByRole('button', { name: 'Open port' }).waitFor({ timeout: 5000 });
+    check(true, 'port closed');
+    check(pageErrors.length === 0, `no page errors${pageErrors.length ? `: ${pageErrors.join('; ')}` : ''}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main()
+  .then(() => {
+    cleanup();
+    if (failures > 0) {
+      log(`${failures} check(s) failed`);
+      process.exit(1);
+    }
+    log('all checks passed');
+    process.exit(0);
+  })
+  .catch(err => {
+    cleanup();
+    console.error(`[smoke] ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  });

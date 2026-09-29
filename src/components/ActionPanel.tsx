@@ -6,8 +6,9 @@
  */
 import { Plug, RefreshCw, Unplug, Usb } from 'lucide-react';
 import type { AtBridge } from '../bridge/useAtBridge';
-import type { PortSettings } from '../types';
+import type { PortSettings, RunProgress, Sequence } from '../types';
 import { PortSettingsCard } from './PortSettingsCard';
+import { SequenceControls } from './SequenceControls';
 import { StatusDot } from './StatusDot';
 import { BTN_PRIMARY, BTN_RED, GhostButton } from './ui';
 
@@ -15,9 +16,29 @@ interface ActionPanelProps {
   bridge: AtBridge;
   settings: PortSettings;
   onSettingsChange: (patch: Partial<PortSettings>) => void;
+  sequence: Sequence | null;
+  onSequenceLoad: (content: string, name: string) => void;
+  onSequencePick: (name: string) => void;
+  sequenceError: string;
+  progress: RunProgress | null;
+  running: boolean;
+  canRun: boolean;
+  onRunToggle: () => void;
 }
 
-export function ActionPanel({ bridge, settings, onSettingsChange }: ActionPanelProps) {
+export function ActionPanel({
+  bridge,
+  settings,
+  onSettingsChange,
+  sequence,
+  onSequenceLoad,
+  onSequencePick,
+  sequenceError,
+  progress,
+  running,
+  canRun,
+  onRunToggle,
+}: ActionPanelProps) {
   const { port, bridgeState } = bridge;
   const bridgeReady = bridgeState === 'connected';
   const portBusy = port.state === 'opening' || port.state === 'closing';
@@ -100,6 +121,20 @@ export function ActionPanel({ bridge, settings, onSettingsChange }: ActionPanelP
         )}
         {port.error && <p className="text-xs text-[#f87171] -mt-1">{port.error}</p>}
       </div>
+
+      <div className="mx-4 mb-4 h-px bg-[#1e2230]" />
+
+      <SequenceControls
+        sequence={sequence}
+        repositorySequences={bridge.sequences}
+        onLoad={onSequenceLoad}
+        onPick={onSequencePick}
+        loadError={sequenceError}
+        progress={progress}
+        running={running}
+        canRun={canRun}
+        onRunToggle={onRunToggle}
+      />
 
       <div className="mt-auto p-5 border-t border-[#1e2230]">
         <p className="text-[11px] text-[#3a4058] leading-relaxed">
