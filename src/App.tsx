@@ -1,14 +1,17 @@
 /**
  * atCOM shell: the tab bar, the three tab panes (kept mounted, hidden when
  * inactive) and the ActionPanel docked on the right — the same frame as
- * card-trace's App so both tools feel like siblings.
+ * card-trace's App so both tools feel like siblings. It owns the user's
+ * settings and wires the bridge hook to the views.
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FileText, ListChecks, Terminal } from 'lucide-react';
 import { ActionPanel } from './components/ActionPanel';
 import { EmptyState } from './components/EmptyState';
-
-type TabId = 'terminal' | 'sequence' | 'apdu';
+import { TerminalView } from './components/TerminalView';
+import { useAtBridge } from './bridge/useAtBridge';
+import { DEFAULT_TIMEOUT_MS } from './at/session';
+import { DEFAULT_PORT_SETTINGS, DEFAULT_UI_SETTINGS, type PortSettings, type TabId, type UiSettings } from './types';
 
 const TABS: { id: TabId; label: string; icon: typeof FileText }[] = [
   { id: 'terminal', label: 'Terminal', icon: Terminal },
@@ -17,7 +20,40 @@ const TABS: { id: TabId; label: string; icon: typeof FileText }[] = [
 ];
 
 function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('terminal');
+  const bridge = useAtBridge();
+  const { session, snapshot, ports } = bridge;
+  const [portSettings, setPortSettings] = useState<PortSettings>(DEFAULT_PORT_SETTINGS);
+  const [ui, setUi] = useState<UiSettings>(DEFAULT_UI_SETTINGS);
+  const [history, setHistory] = useState<string[]>([]);
+  const activeTab = ui.activeTab;
+
+  const updatePortSettings = useCallback((patch: Partial<PortSettings>) => {
+    setPortSettings(prev => ({ ...prev, ...patch }));
+  }, []);
+
+  const updateUi = useCallback((patch: Partial<UiSettings>) => {
+    setUi(prev => ({ ...prev, ...patch }));
+  }, []);
+
+  // Pick the first port once the list arrives, when none is chosen yet.
+  useEffect(() => {
+    if (!portSettings.path && ports.length > 0) updatePortSettings({ path: ports[0].path });
+  }, [ports, portSettings.path, updatePortSettings]);
+
+  useEffect(() => {
+    session.lineEnding = ui.lineEnding;
+  }, [session, ui.lineEnding]);
+
+  const handleSend = useCallback(
+    (text: string, options: { enter: boolean; hex: boolean }) => {
+      session
+        .sendCommand(text, { appendCr: options.enter, hex: options.hex, timeoutMs: DEFAULT_TIMEOUT_MS })
+        .catch((err: unknown) => session.info(`Not sent — ${err instanceof Error ? err.message : String(err)}`));
+    },
+    [session]
+  );
+
+  const handleClear = useCallback(() => session.clear(), [session]);
 
   return (
     <div className="h-screen flex flex-col bg-[#0b0e17] text-[#e4e6ed] overflow-hidden">
@@ -28,7 +64,7 @@ function App() {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => updateUi({ activeTab: tab.id })}
               className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 transition-colors ${
                 isActive
                   ? 'text-[#e4e6ed] border-[#3b82f6] bg-[#12151f]'
@@ -44,10 +80,20 @@ function App() {
 
       <div className="flex-1 flex overflow-hidden">
         <div className={`flex-1 min-w-0 ${activeTab === 'terminal' ? 'flex' : 'hidden'}`}>
-          <EmptyState
-            icon={Terminal}
-            title="No port open"
-            hint="Select a COM port and open it to start talking to the modem"
+          <TerminalView
+            entries={snapshot.entries}
+            exchangeCount={snapshot.exchanges.length}
+            portState={bridge.port.state}
+            portPath={bridge.port.path}
+            portSettings={bridge.port.settings}
+            portError={bridge.port.error}
+            active={activeTab === 'terminal'}
+            ui={ui}
+            onUiChange={updateUi}
+            history={history}
+            onHistoryChange={setHistory}
+            onSend={handleSend}
+            onClear={handleClear}
           />
         </div>
         <div className={`flex-1 min-w-0 ${activeTab === 'sequence' ? 'flex' : 'hidden'}`}>
@@ -64,7 +110,7 @@ function App() {
             hint="AT+CSIM commands and their responses appear here as APDU exchanges"
           />
         </div>
-        <ActionPanel />
+        <ActionPanel bridge={bridge} settings={portSettings} onSettingsChange={updatePortSettings} />
       </div>
     </div>
   );
