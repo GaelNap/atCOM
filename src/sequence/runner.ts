@@ -7,7 +7,11 @@
  *
  *   idle ─start─▶ running ─(all runs done)─▶ done
  *                   ├─(stop)─▶ stopping ─(pending command ends)─▶ stopped
- *                   └─(error/timeout && stopOnError)─▶ failed
+ *                   ├─(error/timeout && stopOnError)─▶ failed
+ *                   └─(port closed)─▶ failed
+ *
+ * Stop cancels only the runner's own commands (through an AbortSignal), so a
+ * command the user typed meanwhile still goes out.
  */
 import type { SendOptions } from '../at/session';
 import type { AtExchange, RowStatus, RunProgress, Sequence, SequenceRow } from '../types';
@@ -15,7 +19,6 @@ import type { AtExchange, RowStatus, RunProgress, Sequence, SequenceRow } from '
 /** What the runner needs from AtSession. */
 export interface RunnerSession {
   sendCommand(text: string, options: SendOptions): Promise<AtExchange>;
-  abort(reason?: string): void;
 }
 
 export interface RunHandle {
@@ -23,6 +26,8 @@ export interface RunHandle {
   done: Promise<RunProgress>;
   /** Requests a stop: the delay is interrupted and the pending command aborted. */
   stop: () => void;
+  /** Ends the run as failed at the current command (the port closed). */
+  abort: (reason?: string) => void;
 }
 
 export interface RunOptions {
@@ -51,7 +56,9 @@ export function startRun(
   const runTimes = Math.max(1, sequence.runTimes);
 
   let stopRequested = false;
+  let failRequested = false;
   let wake: (() => void) | null = null;
+  const controller = new AbortController();
 
   const initialStatus = (): Record<number, RowStatus> =>
     Object.fromEntries(sequence.rows.map(r => [r.id, rows.includes(r) ? 'idle' : 'skip'])) as Record<number, RowStatus>;
@@ -110,6 +117,7 @@ export function startRun(
       if (r > 1) publish({ run: r, index: 0, rowStatus: initialStatus() });
 
       for (let i = 0; i < rows.length; i++) {
+        if (failRequested) return finish('failed', { failedAt: i + 1 });
         if (stopRequested) return finish('stopped');
         const row = rows[i];
         publish({ index: i + 1, currentRowId: row.id, currentCommand: row.command });
@@ -121,6 +129,7 @@ export function startRun(
             appendCr: row.enter,
             hex: row.hex,
             timeoutMs: row.timeoutMs ?? sequence.defaultTimeoutMs,
+            signal: controller.signal,
           });
         } catch (err) {
           // Invalid command (bad hex): counts as an error, nothing was sent.
@@ -130,7 +139,7 @@ export function startRun(
 
         if (exchange.status === 'aborted') {
           setRow(row.id, 'idle', 'Aborted');
-          return finish(stopRequested ? 'stopped' : 'failed', stopRequested ? {} : { failedAt: i + 1 });
+          return finish(stopRequested && !failRequested ? 'stopped' : 'failed', stopRequested && !failRequested ? {} : { failedAt: i + 1 });
         }
 
         let status: RowStatus = exchange.status === 'ok' ? 'ok' : exchange.status === 'timeout' ? 'timeout' : 'error';
@@ -154,9 +163,11 @@ export function startRun(
 
         const isLast = r === runTimes && i === rows.length - 1;
         if (!isLast) await delay(row.delayMs ?? sequence.defaultDelayMs);
+        // The port closed during the delay: the run fails at the command that was next.
+        if (failRequested && !isLast) return finish('failed', { failedAt: i + 2 > rows.length ? 1 : i + 2 });
       }
     }
-    return finish(stopRequested ? 'stopped' : 'done');
+    return finish(failRequested ? 'failed' : stopRequested ? 'stopped' : 'done');
   };
 
   const done = run();
@@ -168,7 +179,14 @@ export function startRun(
       stopRequested = true;
       publish({ state: 'stopping' });
       wake?.();
-      session.abort('Sequence stopped');
+      controller.abort('Sequence stopped');
+    },
+    abort: (reason = 'Port closed') => {
+      if (failRequested || (progress.state !== 'running' && progress.state !== 'stopping')) return;
+      failRequested = true;
+      stopRequested = true;
+      wake?.();
+      controller.abort(reason);
     },
   };
 }

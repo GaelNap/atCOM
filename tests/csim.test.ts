@@ -36,6 +36,11 @@ describe('decodeCsimCommand', () => {
     expect(decodeCsimCommand('AT+CSIM=10,"0070000001"')!.lengthOk).toBe(true);
   });
 
+  it('flags an odd number of hex digits and leaves the case unknown', () => {
+    const cmd = decodeCsimCommand('AT+CSIM=11,"00700000010"')!;
+    expect(cmd).toMatchObject({ lengthOk: false, apduCase: 0, le: '', declaredLength: 11 });
+  });
+
   it('names MANAGE CHANNEL open and close', () => {
     expect(decodeCsimCommand('AT+CSIM=10,"0070000001"')!.instructionName).toBe('MANAGE CHANNEL (open)');
     expect(decodeCsimCommand('AT+CSIM=10,"0070800100"')!.instructionName).toBe('MANAGE CHANNEL (close channel 1)');
@@ -74,6 +79,7 @@ describe('decodeCsimResponse', () => {
 
   it('finds the +CSIM: line among other lines, accepts missing quotes, and returns null without one', () => {
     expect(decodeCsimResponse(['something', '+CSIM: 4,9000'])).toMatchObject({ sw: '9000' });
+    expect(decodeCsimResponse(['+csim: 6,"019000"'])).toMatchObject({ data: '01', sw: '9000' });
     expect(decodeCsimResponse(['+CSIM: 6,"019000"', '+CSIM: 4,"6D00"'])!.sw).toBe('9000');
     expect(decodeCsimResponse([])).toBeNull();
     expect(decodeCsimResponse(['+CME ERROR: 50'])).toBeNull();

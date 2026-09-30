@@ -202,8 +202,12 @@ async function openSerial(settings) {
       }),
   };
 
-  port.on('data', chunk => emit('rx', { t: Date.now(), hex: chunk.toString('hex').toUpperCase() }));
+  // Only the port the bridge currently tracks may feed the stream.
+  port.on('data', chunk => {
+    if (current === handle) emit('rx', { t: Date.now(), hex: chunk.toString('hex').toUpperCase() });
+  });
   port.on('error', err => {
+    if (current !== handle) return;
     console.error(`[bridge] ${settings.path} error: ${err.message}`);
     emit('status', { state: 'error', port: settings.path, message: `${settings.path}: ${err.message}`, t: Date.now() });
   });
@@ -254,6 +258,17 @@ function startSignalPolling(handle) {
   };
   void poll();
   signalsTimer = setInterval(poll, 500);
+}
+
+/**
+ * Opening and closing run one after the other: two overlapping /open
+ * requests would otherwise both open a port and leak the first one.
+ */
+let portOp = Promise.resolve();
+function serialize(fn) {
+  const run = portOp.then(fn, fn);
+  portOp = run.catch(() => undefined);
+  return run;
 }
 
 async function closeCurrent() {
@@ -444,10 +459,9 @@ class FakeModem {
 
   async csim(params) {
     const m = params.match(/^\s*(\d+)\s*,\s*"([0-9A-Fa-f]*)"\s*$/);
-    if (!m || Number(m[1]) !== m[2].length || m[2].length < 8 || m[2].length % 2 !== 0) {
-      return this.answer([], '+CME ERROR: 50');
-    }
-    const apdu = m[2].toUpperCase();
+    if (!m || Number(m[1]) !== m[2].length) return this.answer([], '+CME ERROR: 50');
+    // Anything shorter than a 4-byte header falls through to 6D00.
+    const apdu = m[2].length >= 8 && m[2].length % 2 === 0 ? m[2].toUpperCase() : '';
     const ins = apdu.slice(2, 4);
     const p1 = apdu.slice(4, 6);
     let rsp;
@@ -546,12 +560,13 @@ async function route(req, res, url) {
   }
 
   if (req.method === 'POST' && pathname === '/open') {
-    await openPort(await readJson(req));
+    const body = await readJson(req);
+    await serialize(() => openPort(body));
     return json(res, 200, { ok: true });
   }
 
   if (req.method === 'POST' && pathname === '/close') {
-    return json(res, 200, { ok: true, wasOpen: await closeCurrent() });
+    return json(res, 200, { ok: true, wasOpen: await serialize(closeCurrent) });
   }
 
   if (req.method === 'POST' && pathname === '/send') {
@@ -640,7 +655,15 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+  // A fixed base: request targets such as "//" or a malformed Host header
+  // must not throw here, outside the error handling below.
+  let url;
+  try {
+    url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  } catch {
+    json(res, 400, { error: 'Bad request URL' });
+    return;
+  }
   route(req, res, url).catch(err => {
     const status = err instanceof HttpError ? err.status : 500;
     if (status >= 500) console.error(`[bridge] ${req.method} ${url.pathname}: ${err.message}`);

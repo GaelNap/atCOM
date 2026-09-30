@@ -98,6 +98,54 @@ describe('AtSession', () => {
     expect((await session.sendCommand('AT')).status).toBe('ok');
   });
 
+  it('a signal cancels only its own command: a queued manual command still goes out', async () => {
+    const { transport, session, kinds } = setup();
+    transport.respond = w => (w === 'ATI\r' ? ['\r\nQuectel\r\n\r\nOK\r\n'] : undefined);
+    const controller = new AbortController();
+    const runnerRow = session.sendCommand('AT+CSIM=10,"0070000001"', { signal: controller.signal });
+    const manual = session.sendCommand('ATI');
+    const nextRow = session.sendCommand('AT+CSIM=10,"0070800100"', { signal: controller.signal });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort('Sequence stopped');
+    expect((await runnerRow).status).toBe('aborted');
+    expect((await manual).status).toBe('ok');
+    expect((await nextRow).status).toBe('aborted');
+    expect(transport.writes).toEqual(['AT+CSIM=10,"0070000001"\r', 'ATI\r']);
+    expect(kinds()).toContain('INFO Sequence stopped — no final result code for AT+CSIM=10,"0070000001"');
+    expect(kinds()).toContain('INFO Not sent — AT+CSIM=10,"0070800100" (Sequence stopped)');
+  });
+
+  it('abort() logs every queued command it drops', async () => {
+    const { transport, session, kinds } = setup();
+    const first = session.sendCommand('AT+SLOW');
+    const second = session.sendCommand('ATI');
+    await vi.advanceTimersByTimeAsync(0);
+    session.abort('Port COM7 closed');
+    expect((await second).final).toBe('Not sent — Port COM7 closed');
+    await first;
+    expect(transport.writes).toEqual(['AT+SLOW\r']);
+    expect(kinds()).toContain('INFO Not sent — ATI (Port COM7 closed)');
+  });
+
+  it('a new foreign command supersedes an unanswered foreign one', () => {
+    const { transport, session, kinds } = setup();
+    transport.externalTx('AT+CGMI\r');
+    transport.externalTx('AT+CSQ\r');
+    transport.receive('AT+CSQ\r\r\n+CSQ: 20,99\r\n\r\nOK\r\n');
+    const [cgmi, csq] = session.getSnapshot().exchanges;
+    expect(cgmi).toMatchObject({ command: 'AT+CGMI', status: 'aborted', final: 'Superseded', lines: [] });
+    expect(csq).toMatchObject({ command: 'AT+CSQ', status: 'ok', lines: ['+CSQ: 20,99'] });
+    expect(kinds()).not.toContain('URC +CSQ: 20,99');
+  });
+
+  it('a foreign write without line ending continues the pending foreign command', () => {
+    const { transport, session } = setup();
+    transport.externalTx('AT+CMGS="+33600000000"\r');
+    transport.externalTx('hello\x1a');
+    expect(session.getSnapshot().exchanges).toHaveLength(1);
+    expect(session.getSnapshot().exchanges[0].status).toBe('pending');
+  });
+
   it('sends HEX commands raw and honours appendCr and the line ending', async () => {
     const { transport, session } = setup();
     transport.respond = () => ['\r\nOK\r\n'];

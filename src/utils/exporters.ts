@@ -77,13 +77,16 @@ export function formatMeCardTrace(exchanges: AtExchange[]): string {
   const lines: string[] = [];
   for (const ex of csimExchanges(exchanges)) {
     const { command, response } = ex.csim!;
-    if (!command.hex) continue;
-    lines.push(`${ME_TO_CARD} ${ex.sentTime}`, traceBytes(command.hex), command.instructionName.replace(/\s*\(.*\)$/, ''), '');
-    if (response && response.hex) {
+    // Whole bytes only: card-trace reads a line with a lone hex digit as a label.
+    const commandHex = command.hex.slice(0, command.hex.length - (command.hex.length % 2));
+    if (!commandHex) continue;
+    lines.push(`${ME_TO_CARD} ${ex.sentTime}`, traceBytes(commandHex), command.instructionName.replace(/\s*\(.*\)$/, ''), '');
+    const responseHex = response ? response.hex.slice(0, response.hex.length - (response.hex.length % 2)) : '';
+    if (response && responseHex) {
       const ok = response.swTone === 'success' || response.swTone === 'info';
       lines.push(
         `${CARD_TO_ME} ${formatTimestamp(ex.finishedAt ?? ex.sentAt)}`,
-        traceBytes(response.hex),
+        traceBytes(responseHex),
         ok ? 'OK' : `ERROR ${response.sw || '—'}`,
         ''
       );

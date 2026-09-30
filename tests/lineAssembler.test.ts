@@ -60,6 +60,35 @@ describe('LineAssembler', () => {
     expect(lines).toHaveLength(1);
   });
 
+  it('keeps a CRLF split between two chunks with its line', () => {
+    const { lines, push } = collect();
+    push('\r\nOK\r', 1);
+    expect(lines).toHaveLength(0);
+    push('\n', 2);
+    push('\r\nRING\r\n', 3);
+    expect(lines.map(l => [l.text, l.hex, l.t])).toEqual([
+      ['OK', '0D0A4F4B0D0A', 1],
+      ['RING', '0D0A52494E470D0A', 3],
+    ]);
+  });
+
+  it('emits a line ending in a chunk-final CR when the next chunk does not start with LF', () => {
+    const { lines, push } = collect();
+    push('AT\r', 1);
+    push('\r\nOK\r\n', 2);
+    expect(lines.map(l => [l.text, l.hex, l.t])).toEqual([
+      ['AT', '41540D', 1],
+      ['OK', '0D0A4F4B0D0A', 2],
+    ]);
+  });
+
+  it('emits a CR-terminated line on silence when no LF follows', () => {
+    const { lines, push } = collect();
+    push('\r\nOK\r', 5);
+    vi.advanceTimersByTime(300);
+    expect(lines.map(l => [l.text, l.hex, l.t])).toEqual([['OK', '0D0A4F4B0D', 5]]);
+  });
+
   it('flush() emits the pending tail immediately', () => {
     const { lines, assembler, push } = collect();
     push('partial');

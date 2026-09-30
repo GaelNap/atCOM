@@ -8,7 +8,7 @@ import type { CsimCommand, CsimResponse, SwTone } from '../types';
 import { getEtsiInstructionName } from './etsiInstructions';
 
 const CSIM_COMMAND_RE = /^\s*AT\+CSIM\s*=\s*(\d+)\s*,\s*"([^"]*)"\s*$/i;
-const CSIM_RESPONSE_RE = /^\s*\+CSIM:\s*(\d+)\s*,\s*"?([0-9A-Fa-f\s]*?)"?\s*$/;
+const CSIM_RESPONSE_RE = /^\s*\+CSIM:\s*(\d+)\s*,\s*"?([0-9A-Fa-f\s]*?)"?\s*$/i;
 
 export function isCsimCommand(command: string): boolean {
   return /^\s*AT\+CSIM\s*=/i.test(command);
@@ -49,12 +49,14 @@ export function decodeCsimCommand(command: string): CsimCommand | null {
   let lc = '';
   let le = '';
   let data = '';
-  if (length === 4) {
+  // An odd number of hex digits is not an APDU: only its header is shown.
+  const whole = hex.length % 2 === 0;
+  if (whole && length === 4) {
     apduCase = 1;
-  } else if (length === 5) {
+  } else if (whole && length === 5) {
     apduCase = 2;
     le = byteAt(hex, 4);
-  } else if (length > 5) {
+  } else if (whole && length > 5) {
     const n = parseInt(byteAt(hex, 4), 16);
     if (n > 0 && length === 5 + n) {
       apduCase = 3;
@@ -71,7 +73,7 @@ export function decodeCsimCommand(command: string): CsimCommand | null {
   return {
     hex,
     declaredLength,
-    lengthOk: declaredLength === hex.length,
+    lengthOk: declaredLength === hex.length && whole,
     ...header,
     lc,
     le,

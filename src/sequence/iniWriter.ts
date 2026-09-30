@@ -14,12 +14,15 @@ const bit = (v: boolean) => (v ? '1' : '0');
 
 /**
  * Section number of each row: the original [n] when they still increase in
- * list order (so rows stay where QCOM showed them), otherwise 1…N.
+ * list order and fit QCOM's list (so rows stay where QCOM showed them),
+ * otherwise 1…N. QCOM shows only [1]…[29], so a row kept at [40] would be
+ * invisible there.
  */
 function sectionNumbers(rows: SequenceRow[]): number[] {
   const kept = rows.map(r => r.section);
   const increasing = kept.every((n, i) => Number.isInteger(n) && n >= 1 && (i === 0 || n > kept[i - 1]));
-  return increasing ? kept : rows.map((_, i) => i + 1);
+  const fits = kept.length === 0 || kept[kept.length - 1] <= Math.max(QCOM_ROWS, rows.length);
+  return increasing && fits ? kept : rows.map((_, i) => i + 1);
 }
 
 export function writeIni(sequence: Sequence): string {

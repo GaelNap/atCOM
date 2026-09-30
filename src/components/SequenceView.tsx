@@ -69,18 +69,32 @@ function ToolbarNumber({
   min: number;
   disabled: boolean;
 }) {
+  // The field keeps what is typed (even empty) and commits valid numbers only,
+  // so it can be cleared and retyped; leaving it restores the committed value.
+  const [draft, setDraft] = useState(String(value));
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setDraft(String(value));
+  }
   return (
     <label className="flex items-center gap-1.5 text-[11px] text-[#8b92a8]">
       {label}
       <input
         type="number"
         min={min}
-        value={value}
+        value={draft}
         disabled={disabled}
         onChange={e => {
-          const n = Math.floor(Number(e.target.value));
-          if (Number.isFinite(n) && n >= min) onChange(n);
+          setDraft(e.target.value);
+          const trimmed = e.target.value.trim();
+          const n = Math.floor(Number(trimmed));
+          if (trimmed !== '' && Number.isFinite(n) && n >= min) {
+            setLastValue(n);
+            onChange(n);
+          }
         }}
+        onBlur={() => setDraft(String(value))}
         className={SMALL_INPUT}
       />
     </label>

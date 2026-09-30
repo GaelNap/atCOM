@@ -33,6 +33,12 @@ export interface SendOptions {
   hex?: boolean;
   /** Time to wait for a final result code. Default 10 000 ms. */
   timeoutMs?: number;
+  /**
+   * Cancels this command alone: dropped if still queued, aborted if pending.
+   * Its reason (a string) is shown in the log. Other callers' commands in
+   * the queue are not affected.
+   */
+  signal?: AbortSignal;
 }
 
 export interface SessionOptions {
@@ -63,6 +69,11 @@ interface Pending {
 export const DEFAULT_TIMEOUT_MS = 10000;
 const LINE_ENDINGS: Record<LineEnding, number[]> = { cr: [0x0d], crlf: [0x0d, 0x0a], lf: [0x0a] };
 
+/** The reason an AbortSignal was aborted with, for the log. */
+function signalReason(signal: AbortSignal | undefined): string {
+  return typeof signal?.reason === 'string' ? signal.reason : 'Aborted';
+}
+
 export class AtSession {
   lineEnding: LineEnding;
   private entries: LogEntry[] = [];
@@ -70,6 +81,7 @@ export class AtSession {
   private pending: Pending | null = null;
   private queueTail: Promise<unknown> = Promise.resolve();
   private generation = 0;
+  private abortReason = 'Aborted';
   private nextEntryId = 0;
   private nextExchangeId = 0;
   private listeners = new Set<() => void>();
@@ -101,21 +113,23 @@ export class AtSession {
    */
   sendCommand(text: string, options: SendOptions = {}): Promise<AtExchange> {
     const generation = this.generation;
-    const run = this.queueTail.then(() =>
-      generation === this.generation ? this.execute(text, options) : this.skipped(text, options)
-    );
+    const run = this.queueTail.then(() => {
+      if (generation !== this.generation) return this.skipped(text, options, this.abortReason);
+      if (options.signal?.aborted) return this.skipped(text, options, signalReason(options.signal));
+      return this.execute(text, options);
+    });
     this.queueTail = run.catch(() => undefined);
     return run;
   }
 
-  /** Aborts the pending command and drops the queued ones (Stop, port close). */
+  /**
+   * Aborts the pending command and drops every queued one, whoever sent it
+   * (port close). To cancel only one caller's commands, use SendOptions.signal.
+   */
   abort(reason = 'Aborted'): void {
     this.generation++;
-    const pending = this.pending;
-    if (!pending) return;
-    const exchange = this.findExchange(pending.exchangeId);
-    this.finish(pending, 'aborted', reason, this.now());
-    this.log('INFO', `${reason} — no final result code for ${exchange?.command ?? 'the pending command'}`, this.now());
+    this.abortReason = reason;
+    if (this.pending) this.abortPending(this.pending, reason);
   }
 
   /** Called when the port closed: shows what was still buffered, then aborts. */
@@ -161,6 +175,12 @@ export class AtSession {
   // Sending
   // -------------------------------------------------------------------------
 
+  private abortPending(pending: Pending, reason: string) {
+    const exchange = this.findExchange(pending.exchangeId);
+    this.finish(pending, 'aborted', reason, this.now());
+    this.log('INFO', `${reason} — no final result code for ${exchange?.command ?? 'the pending command'}`, this.now());
+  }
+
   private execute(text: string, options: SendOptions): Promise<AtExchange> {
     const hex = options.hex ?? false;
     const appendCr = options.appendCr ?? true;
@@ -181,8 +201,16 @@ export class AtSession {
     this.log('TX', command, t, bytesToHex(bytes), { exchangeId: exchange.id });
 
     const echoText = bytesToText(body).replace(/[\r\n]+$/, '');
+    const { signal } = options;
     return new Promise<AtExchange>(resolve => {
-      const pending = this.startPending(exchange.id, echoText, timeoutMs, resolve);
+      const onAbort = () => {
+        if (this.pending === pending) this.abortPending(pending, signalReason(signal));
+      };
+      const pending = this.startPending(exchange.id, echoText, timeoutMs, done => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve(done);
+      });
+      signal?.addEventListener('abort', onAbort, { once: true });
       this.transport.send(bytes).catch((err: unknown) => {
         if (this.pending !== pending) return;
         const message = err instanceof Error ? err.message : String(err);
@@ -192,9 +220,10 @@ export class AtSession {
     });
   }
 
-  /** Resolution of a command dropped from the queue by abort(). */
-  private async skipped(text: string, options: SendOptions): Promise<AtExchange> {
+  /** Resolution of a command dropped from the queue: logged, never sent. */
+  private async skipped(text: string, options: SendOptions, reason: string): Promise<AtExchange> {
     const t = this.now();
+    this.log('INFO', `Not sent — ${options.hex ? spacedHex(text) : text} (${reason})`, t);
     return {
       id: -1,
       command: text,
@@ -202,7 +231,7 @@ export class AtSession {
       sentAt: t,
       sentTime: formatTimestamp(t),
       lines: [],
-      final: 'Not sent — aborted',
+      final: `Not sent — ${reason}`,
       status: 'aborted',
       finishedAt: t,
     };
@@ -282,9 +311,16 @@ export class AtSession {
     const command = printable ? text : spacedHex(bytesToHex(bytes));
 
     if (this.pending) {
-      // Ours is pending: only show the foreign write.
-      this.log('TX', command, t, bytesToHex(bytes));
-      return;
+      // While our own command is pending, or when the write continues the
+      // pending one (no line ending, e.g. an SMS body ending in Ctrl+Z),
+      // only show it. A new line from another client supersedes an earlier
+      // foreign command that never got its final result code.
+      const continuation = !/[\r\n]$/.test(raw) || raw.endsWith('\x1a');
+      if (this.pending.resolve || continuation) {
+        this.log('TX', command, t, bytesToHex(bytes));
+        return;
+      }
+      this.finish(this.pending, 'aborted', 'Superseded', t);
     }
     const exchange = this.addExchange(command, !printable, t, true);
     this.log('TX', command, t, bytesToHex(bytes), { exchangeId: exchange.id });

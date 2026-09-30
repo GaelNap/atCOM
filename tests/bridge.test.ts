@@ -122,6 +122,20 @@ describe('atcom-bridge --fake', () => {
     expect((await fetch(`${base}/sequences/nope.ini`)).status).toBe(404);
   });
 
+  it('survives request targets that are not valid URLs', async () => {
+    const { request } = await import('http');
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port: Number(new URL(base).port), path: '//', method: 'GET' }, res => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    expect(status).toBe(400);
+    expect((await fetch(`${base}/status`)).ok).toBe(true);
+  });
+
   it('rejects sends while closed and bad requests', async () => {
     const res = await post('/send', { hex: '4154' });
     expect(res.status).toBe(409);
@@ -157,13 +171,15 @@ describe('atcom-bridge --fake', () => {
   it('answers the scripted commands and closes', async () => {
     const streamed = readStream('/stream', ev => /\+CME ERROR: 3\r\n/.test(rxText(ev)) && /ERROR\r\n[\s\S]*ERROR/.test(rxText(ev)));
     await new Promise(r => setTimeout(r, 100));
-    for (const cmd of ['AT+CSQ', 'AT+CSIM=12,"0070000001"', 'AT+QRST=1', 'AT+FAIL']) {
+    for (const cmd of ['AT+CSQ', 'AT+CSIM=12,"0070000001"', 'AT+CSIM=2,"00"', 'AT+QRST=1', 'AT+FAIL']) {
       await post('/send', { hex: toHex(`${cmd}\r`) });
       await new Promise(r => setTimeout(r, 150));
     }
     const text = rxText(await streamed);
     expect(text).toContain('+CSQ: 20,99');
     expect(text).toContain('+CME ERROR: 50');
+    // A short APDU whose length is right gets 6D00, not a CME error (PLAN §9).
+    expect(text).toContain('AT+CSIM=2,"00"\r\r\n+CSIM: 4,"6D00"\r\n\r\nOK\r\n');
     expect(text).toContain('\r\nERROR\r\n');
     expect(text).toContain('+CME ERROR: 3');
     expect(await (await post('/close', {})).json()).toEqual({ ok: true, wasOpen: true });

@@ -162,6 +162,12 @@ function App() {
     });
   }, [portOpen, sequence, session]);
 
+  // A run cannot outlive its port: closing it (or losing it) fails the run,
+  // even between two commands.
+  useEffect(() => {
+    if (!portOpen) runRef.current?.abort('Port closed');
+  }, [portOpen]);
+
   const handleExport = useCallback(
     async (kind: ExportKind): Promise<ExportResult | null> => {
       const { entries, exchanges } = session.getSnapshot();

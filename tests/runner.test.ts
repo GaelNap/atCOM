@@ -14,6 +14,7 @@ interface Call {
 class FakeSession implements RunnerSession {
   calls: Call[] = [];
   aborted = 0;
+  signalAborts = 0;
   latency = 10;
   script: (text: string) => { status: ExchangeStatus; lines?: string[]; final?: string } | 'hang' = () => ({
     status: 'ok',
@@ -29,6 +30,13 @@ class FakeSession implements RunnerSession {
     return new Promise(resolve => {
       this.pending = resolve;
       this.current = base;
+      // Like AtSession: the caller's signal aborts its pending command.
+      options.signal?.addEventListener('abort', () => {
+        if (this.pending !== resolve) return;
+        this.signalAborts++;
+        this.pending = null;
+        resolve({ ...base, status: 'aborted', final: String(options.signal!.reason) });
+      });
       if (answer === 'hang') return;
       setTimeout(() => {
         if (this.pending !== resolve) return;
@@ -80,8 +88,9 @@ describe('startRun', () => {
     expect(session.calls.map(c => c.text)).toEqual(['AT', 'AT+CPIN?', '41540D']);
     // latency 10 + row delay 500, then latency 10 + default delay 100
     expect(session.calls.map(c => c.at)).toEqual([0, 510, 620]);
-    expect(session.calls[1].options).toEqual({ appendCr: false, hex: false, timeoutMs: 3000 });
-    expect(session.calls[2].options).toEqual({ appendCr: true, hex: true, timeoutMs: 10000 });
+    expect(session.calls[1].options).toMatchObject({ appendCr: false, hex: false, timeoutMs: 3000 });
+    expect(session.calls[2].options).toMatchObject({ appendCr: true, hex: true, timeoutMs: 10000 });
+    expect(session.calls[0].options.signal).toBeInstanceOf(AbortSignal);
     expect(final.state).toBe('done');
     expect(final.finishedAt).toBe(630); // no delay after the last command
     expect(final).toMatchObject({ okCount: 3, errorCount: 0, timeoutCount: 0, total: 3, index: 3 });
@@ -141,9 +150,34 @@ describe('startRun', () => {
     expect(updates.at(-1)!.state === 'stopping' || updates.at(-1)!.state === 'stopped').toBe(true);
     expect(updates.some(u => u.state === 'stopping')).toBe(true);
     const final = await run.done;
-    expect(session.aborted).toBe(1);
+    // Only the runner's own command is cancelled, through its signal.
+    expect(session.signalAborts).toBe(1);
+    expect(session.aborted).toBe(0);
+    expect(session.calls[0].options.signal!.reason).toBe('Sequence stopped');
     expect(final.state).toBe('stopped');
     expect(final.rowResponse[0]).toBe('Aborted');
+    expect(session.calls).toHaveLength(1);
+  });
+
+  it('fails the run when the port closes during a delay, without sending more', async () => {
+    const session = new FakeSession();
+    const run = startRun(sequence([row('AT', { delayMs: 5000 }), row('AT+CSQ'), row('AT')], { runTimes: 3 }), session, () => undefined);
+    await vi.advanceTimersByTimeAsync(1000);
+    run.abort('Port closed');
+    const final = await run.done;
+    expect(final).toMatchObject({ state: 'failed', failedAt: 2, okCount: 1, errorCount: 0 });
+    expect(session.calls).toHaveLength(1);
+  });
+
+  it('fails the run when the port closes while a command is pending', async () => {
+    const session = new FakeSession();
+    session.script = () => 'hang';
+    const run = startRun(sequence([row('AT+SLOW'), row('AT')]), session, () => undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    run.abort('Port closed');
+    const final = await run.done;
+    expect(final).toMatchObject({ state: 'failed', failedAt: 1 });
+    expect(session.calls[0].options.signal!.reason).toBe('Port closed');
     expect(session.calls).toHaveLength(1);
   });
 

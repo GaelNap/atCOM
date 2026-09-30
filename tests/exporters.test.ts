@@ -82,6 +82,14 @@ describe('formatMeCardTrace', () => {
   });
 });
 
+describe('formatMeCardTrace — malformed commands', () => {
+  it('writes whole bytes only, so card-trace keeps the command bytes', () => {
+    const odd = [csim('AT+CSIM=11,"00700000010"', '6D00', '12:00:00.000')];
+    const items = parseModemSimContent(formatMeCardTrace(odd));
+    expect(items.map(i => [i.commandHex, i.responseHex])).toEqual([['0070000001', '6D00']]);
+  });
+});
+
 describe('formatLog', () => {
   const entry = (kind: LogEntry['kind'], text: string, hex = '41', extra: Partial<LogEntry> = {}): LogEntry => ({
     id: id++,

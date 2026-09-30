@@ -46,6 +46,26 @@ describe('writeIni', () => {
     expect(back).toEqual({ ...seq, rows: seq.rows.map(r => ({ ...r })) });
   });
 
+  it('keeps sparse sections within QCOM\'s 29 rows and renumbers sections beyond them', () => {
+    const make = (sections: number[]): Sequence => ({
+      fileName: 's.ini',
+      runTimes: 1,
+      defaultDelayMs: 100,
+      defaultTimeoutMs: 10000,
+      stopOnError: false,
+      rows: sections.map((section, id) => ({ id, section, enabled: true, command: `AT+R${section}`, delayMs: null, hex: false, enter: true, timeoutMs: null, name: '', expect: '' })),
+    });
+    const within = parseIni(writeIni(make([2, 10, 29])), 's.ini');
+    expect(within.rows.map(r => r.section)).toEqual([2, 10, 29]);
+    const beyond = writeIni(make([10, 40, 70]));
+    expect(beyond.match(/^\[\d+\]$/gm)).toHaveLength(QCOM_ROWS);
+    expect(parseIni(beyond, 's.ini').rows.map(r => [r.section, r.command])).toEqual([
+      [1, 'AT+R10'],
+      [2, 'AT+R40'],
+      [3, 'AT+R70'],
+    ]);
+  });
+
   it('renumbers rows whose sections no longer increase, and grows past 29 rows', () => {
     const rows = Array.from({ length: 31 }, (_, i) => ({
       id: i,

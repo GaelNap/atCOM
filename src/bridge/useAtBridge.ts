@@ -101,6 +101,9 @@ export function useAtBridge(): AtBridge {
 
   const portRef = useRef<PortStatus>(CLOSED);
   const streamRef = useRef<ReturnType<typeof openStream> | null>(null);
+  // A close seen only in a reconnection snapshot, reported unless the
+  // replayed backlog reports it itself.
+  const gapCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setPort = useCallback((next: PortStatus | ((prev: PortStatus) => PortStatus)) => {
     const value = typeof next === 'function' ? next(portRef.current) : next;
@@ -176,9 +179,20 @@ export function useAtBridge(): AtBridge {
       if (status.current) {
         if (wasOpen) {
           session.portClosed(`Port ${prev.path} closed`);
-          session.info(`Port ${prev.path} was closed while the bridge was unreachable`, t);
+          // The backlog replayed right after this snapshot normally holds the
+          // close itself, with its own time; only a restarted bridge has lost it.
+          if (gapCloseRef.current !== null) clearTimeout(gapCloseRef.current);
+          const path = prev.path;
+          gapCloseRef.current = setTimeout(() => {
+            gapCloseRef.current = null;
+            session.info(`Port ${path} was closed while the bridge was unreachable`, t);
+          }, 1000);
         }
         return;
+      }
+      if (gapCloseRef.current !== null) {
+        clearTimeout(gapCloseRef.current);
+        gapCloseRef.current = null;
       }
       if (status.state === 'closed') {
         session.portClosed(`Port ${status.port ?? prev.path} closed`);

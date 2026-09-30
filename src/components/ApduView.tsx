@@ -111,7 +111,11 @@ export function ApduView({ exchanges }: ApduViewProps) {
                 {!command.lengthOk && (
                   <span
                     className="text-[10px] font-semibold px-1.5 py-0.5 rounded border tracking-wider bg-[#281d0d] text-[#fbbf24] border-[#40300a] shrink-0"
-                    title={`AT+CSIM length ${command.declaredLength} does not match the ${command.hex.length} hex digits sent`}
+                    title={
+                      command.hex.length % 2
+                        ? `Odd number of hex digits (${command.hex.length}) — not a whole APDU`
+                        : `AT+CSIM length ${command.declaredLength} does not match the ${command.hex.length} hex digits sent`
+                    }
                   >
                     LEN
                   </span>
