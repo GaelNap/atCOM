@@ -31,6 +31,13 @@ switches back); the status line and the bridge error card offer both.
 [`.bolt/`](.bolt) holds bolt's project files: `prompt` tells its AI what atCOM is and how to run and
 check it there, `ignore` keeps binaries and lockfiles out of its context.
 
+If the preview stays blank: Vite's dev server only answers requests for hostnames it knows
+(`localhost`, IPs, and `server.allowedHosts` in [`vite.config.ts`](vite.config.ts), which lists the
+`.webcontainer-api.io`, `.webcontainer.io` and `.stackblitz.io` preview domains); any other hostname
+gets a 403 *Blocked request. This host is not allowed* and nothing loads — add the domain the preview
+uses. Any other startup error is printed on the page itself (*atCOM could not start*) instead of
+leaving it empty.
+
 ## Prerequisites
 
 - Node.js ≥ 18 (with npm)
