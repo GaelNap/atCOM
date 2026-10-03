@@ -78,7 +78,7 @@ npm install --prefix local-bridge    # the bridge (its only dependency: serialpo
 
 ## Using atCOM
 
-**COM port** (right-hand panel) — pick the port (`COM7 — Quectel USB AT Port`), baudrate, data
+**COM port tab** — pick the port (`COM7 — Quectel USB AT Port`), baudrate, data
 bits, stop bits, parity, flow control, DTR and RTS, then **Open port**. DTR and RTS can be toggled
 while the port is open. The last settings are remembered.
 

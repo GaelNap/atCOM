@@ -78,7 +78,7 @@ export function loadUiSettings(): UiSettings {
     sendWithEnter: bool(stored.sendWithEnter, d.sendWithEnter),
     sendHex: bool(stored.sendHex, d.sendHex),
     lineEnding: pick<LineEnding>(stored.lineEnding as LineEnding, ['cr', 'crlf', 'lf'], d.lineEnding),
-    activeTab: pick<TabId>(stored.activeTab as TabId, ['terminal', 'sequence', 'apdu'], d.activeTab),
+    activeTab: pick<TabId>(stored.activeTab as TabId, ['port', 'terminal', 'sequence', 'apdu'], d.activeTab),
   };
 }
 

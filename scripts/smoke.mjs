@@ -117,6 +117,7 @@ async function main() {
     await page.getByText('Bridge connected').waitFor({ timeout: 10000 });
     check(true, 'bridge connected');
 
+    await page.getByRole('button', { name: 'COM port', exact: true }).click();
     await page.getByLabel('Port', { exact: true }).selectOption('FAKE0');
     await page.getByRole('button', { name: 'Open port' }).click();
     await page.getByRole('button', { name: 'Close port' }).waitFor({ timeout: 5000 });
@@ -209,6 +210,7 @@ async function main() {
     check(eg.filter(s => s === 'skip').length === 15, 'disabled rows show SKIP');
     check(/✗ 6/.test(await progress.innerText()), 'the run went on after the errors (✗ 6)');
 
+    await page.getByRole('button', { name: 'COM port', exact: true }).click();
     await page.getByRole('button', { name: 'Close port' }).click();
     await page.getByRole('button', { name: 'Open port' }).waitFor({ timeout: 5000 });
     check(true, 'port closed');
@@ -220,6 +222,7 @@ async function main() {
     await page.getByLabel('Show time').uncheck();
     await page.reload();
     await page.getByText('Bridge connected').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'COM port', exact: true }).click();
     check((await page.getByLabel('Baudrate').inputValue()) === '9600', 'reload keeps the baudrate (9600)');
     check((await page.getByLabel('Show time').isChecked()) === false, 'reload keeps the "Show time" toggle');
     await page.getByRole('button', { name: 'Sequence', exact: true }).click();
@@ -252,6 +255,7 @@ async function main() {
     await page.goto(`${APP}/?bridge=virtual`);
     await page.getByText('Virtual bridge').waitFor({ timeout: 10000 });
     check(true, 'status line shows the virtual bridge');
+    await page.getByRole('button', { name: 'COM port', exact: true }).click();
     await page.getByLabel('Port', { exact: true }).selectOption('FAKE0');
     await page.getByRole('button', { name: 'Open port' }).click();
     await page.getByRole('button', { name: 'Close port' }).waitFor({ timeout: 5000 });

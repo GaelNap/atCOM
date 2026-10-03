@@ -1,23 +1,20 @@
 /**
- * Right-hand column of the app: identity header, bridge status, the COM port
- * card with the Open / Close button, and the help footer. Mirrors
+ * Right-hand column of the app: identity header, bridge status, sequence
+ * controls, exports and the help footer (the COM port has its own tab). Mirrors
  * card-trace's ActionPanel so both tools are driven from the same place with
  * the same look.
  */
-import { FlaskConical, Plug, RefreshCw, Unplug, Usb } from 'lucide-react';
+import { FlaskConical, RefreshCw, Usb } from 'lucide-react';
 import { bridgeModeUrl } from '../bridge/bridgeClient';
 import type { AtBridge } from '../bridge/useAtBridge';
-import type { ExportResult, PortSettings, RunProgress, Sequence } from '../types';
+import type { ExportResult, RunProgress, Sequence } from '../types';
 import { ExportButtons, type ExportKind } from './ExportButtons';
-import { PortSettingsCard } from './PortSettingsCard';
 import { SequenceControls } from './SequenceControls';
 import { StatusDot } from './StatusDot';
-import { BTN_PRIMARY, BTN_RED, GhostButton } from './ui';
+import { GhostButton } from './ui';
 
 interface ActionPanelProps {
   bridge: AtBridge;
-  settings: PortSettings;
-  onSettingsChange: (patch: Partial<PortSettings>) => void;
   sequence: Sequence | null;
   onSequenceLoad: (content: string, name: string) => void;
   onSequencePick: (name: string) => void;
@@ -32,8 +29,6 @@ interface ActionPanelProps {
 
 export function ActionPanel({
   bridge,
-  settings,
-  onSettingsChange,
   sequence,
   onSequenceLoad,
   onSequencePick,
@@ -45,18 +40,8 @@ export function ActionPanel({
   hasData,
   onExport,
 }: ActionPanelProps) {
-  const { port, bridgeState } = bridge;
+  const { bridgeState } = bridge;
   const bridgeReady = bridgeState === 'connected';
-  const portBusy = port.state === 'opening' || port.state === 'closing';
-  const portOpen = port.state === 'open' || port.state === 'closing';
-
-  const handleSettingsChange = (patch: Partial<PortSettings>) => {
-    onSettingsChange(patch);
-    // DTR / RTS follow the checkboxes live while the port is open.
-    if (port.state === 'open' && ('dtr' in patch || 'rts' in patch)) {
-      void bridge.setSignals({ dtr: patch.dtr, rts: patch.rts });
-    }
-  };
 
   return (
     <div className="w-80 shrink-0 bg-[#12151f] border-l border-[#1e2230] flex flex-col overflow-y-auto">
@@ -112,37 +97,7 @@ export function ActionPanel({
         )}
       </div>
 
-      <PortSettingsCard
-        settings={settings}
-        onChange={handleSettingsChange}
-        ports={bridge.ports}
-        portsLoading={bridge.portsLoading}
-        portsError={bridge.portsError}
-        onRefreshPorts={() => void bridge.refreshPorts()}
-        locked={portOpen || portBusy}
-        bridgeReady={bridgeReady}
-      />
-
-      <div className="p-4 flex flex-col gap-3">
-        {portOpen ? (
-          <button onClick={() => void bridge.close()} disabled={portBusy} className={BTN_RED}>
-            <Unplug className="w-[18px] h-[18px]" />
-            {port.state === 'closing' ? 'Closing…' : 'Close port'}
-          </button>
-        ) : (
-          <button
-            onClick={() => void bridge.open(settings)}
-            disabled={!bridgeReady || !settings.path || portBusy}
-            className={BTN_PRIMARY}
-          >
-            <Plug className="w-[18px] h-[18px]" />
-            {port.state === 'opening' ? 'Opening…' : 'Open port'}
-          </button>
-        )}
-        {port.error && <p className="text-xs text-[#f87171] -mt-1">{port.error}</p>}
-      </div>
-
-      <div className="mx-4 mb-4 h-px bg-[#1e2230]" />
+      <div className="mt-4" />
 
       <SequenceControls
         sequence={sequence}

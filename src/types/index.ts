@@ -227,7 +227,7 @@ export interface ExportResult {
 // UI settings
 // ---------------------------------------------------------------------------
 
-export type TabId = 'terminal' | 'sequence' | 'apdu';
+export type TabId = 'port' | 'terminal' | 'sequence' | 'apdu';
 
 /** Terminal toggles and preferences, persisted between sessions. */
 export interface UiSettings {
@@ -250,5 +250,5 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   sendWithEnter: true,
   sendHex: false,
   lineEnding: 'cr',
-  activeTab: 'terminal',
+  activeTab: 'port',
 };
