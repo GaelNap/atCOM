@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>atCOM diagnostics</title>
+    <style>
+      body { margin: 0; padding: 24px 32px; background: #0b0e17; color: #c0c4d4; font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; }
+      h1 { font: 600 16px/1.4 system-ui, sans-serif; color: #e4e6ed; margin: 0 0 4px; }
+      p { font: 13px/1.5 system-ui, sans-serif; color: #8b92a8; margin: 0 0 16px; }
+      pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
+      .ok { color: #4ade80; } .bad { color: #f87171; } .dim { color: #6b7290; }
+      a { color: #60a5fa; }
+    </style>
+  </head>
+  <body>
+    <h1>atCOM diagnostics</h1>
+    <p>
+      What this page sees of the app's server and modules. When the app stays blank, copy everything below
+      into the bug report. <a href="./">Back to atCOM</a>
+    </p>
+    <pre id="out">running…</pre>
+    <!--
+      Plain page, no build step: served as /diag.html by the Vite dev server (public/)
+      and by the production build. The probes of /src/… and /@vite/client only mean
+      something on the dev server; the build has neither.
+    -->
+    <script type="module">
+      const out = document.getElementById('out');
+      const lines = [];
+      const line = (text, cls = '') => {
+        lines.push(cls ? `<span class="${cls}">${escape(text)}</span>` : escape(text));
+        out.innerHTML = lines.join('\n');
+      };
+      const escape = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      window.addEventListener('error', e => line(`window error: ${e.message}`, 'bad'));
+      window.addEventListener('unhandledrejection', e => line(`unhandled rejection: ${e.reason?.stack ?? e.reason}`, 'bad'));
+
+      line(`time            ${new Date().toISOString()}`);
+      line(`url             ${location.href}`);
+      line(`hostname        ${location.hostname || '(file)'}`);
+      line(`in iframe       ${window.top !== window}`);
+      line(`secure context  ${isSecureContext} · crossOriginIsolated ${crossOriginIsolated}`);
+      line(`user agent      ${navigator.userAgent}`);
+      try {
+        localStorage.getItem('atcom.ui');
+        line('localStorage    ok');
+      } catch (e) {
+        line(`localStorage    ${e.name}: ${e.message}`, 'bad');
+      }
+      line('');
+
+      async function probe(path) {
+        const t0 = performance.now();
+        try {
+          const res = await fetch(path, { cache: 'no-store' });
+          const text = await res.text();
+          const ms = Math.round(performance.now() - t0);
+          const head = text.replace(/\s+/g, ' ').slice(0, 90);
+          line(`${res.ok ? 'OK ' : 'ERR'} ${res.status} ${path}  (${ms} ms, ${text.length} chars)  ${head}`, res.ok ? 'ok' : 'bad');
+        } catch (e) {
+          line(`ERR fetch ${path}: ${e.message}`, 'bad');
+        }
+      }
+      line('--- server probes (the /src and /@vite paths exist on the dev server only)');
+      for (const path of [
+        './',
+        '/@vite/client',
+        '/src/main.tsx',
+        '/src/bridge/virtualBridge.ts',
+        '/local-bridge/fake-modem.mjs',
+        '/sequences/SGP32_Local_Polling.ini?raw',
+      ]) {
+        await probe(path);
+      }
+      line('');
+
+      line('--- app modules (dev server)');
+      try {
+        const mode = await import('/src/bridge/bridgeMode.ts');
+        line(`bridgeMode      ${mode.BRIDGE_MODE} (isLocalHost ${mode.isLocalHost(location.hostname)})`, 'ok');
+        const { virtualBridge } = await import('/src/bridge/virtualBridge.ts');
+        const ports = await virtualBridge.listPorts();
+        const sequences = await virtualBridge.listSequences();
+        line(`virtual bridge  ports ${ports.map(p => p.path).join(', ')} · ${sequences.length} sequences`, 'ok');
+        const stream = virtualBridge.openStream({
+          onRx: d => line(`virtual rx      ${d.hex}`, 'ok'),
+          onStatus: s => line(`virtual status  ${JSON.stringify(s)}`),
+        });
+        await virtualBridge.openPort({ path: 'FAKE0', baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none', dtr: true, rts: true });
+        await virtualBridge.sendBytes('41540D');
+        await new Promise(r => setTimeout(r, 300));
+        await virtualBridge.closePort();
+        stream.close();
+      } catch (e) {
+        line(`module import failed: ${e.stack ?? e}`, 'bad');
+      }
+      line('');
+      line('--- done', 'dim');
+    </script>
+  </body>
+</html>

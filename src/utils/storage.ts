@@ -20,6 +20,7 @@ export const STORAGE_KEYS = {
   ui: 'atcom.ui',
   inputHistory: 'atcom.inputHistory',
   lastSequenceName: 'atcom.lastSequenceName',
+  bridgeMode: 'atcom.bridgeMode',
 } as const;
 
 export const HISTORY_MAX = 50;
@@ -97,3 +98,11 @@ export function loadLastSequenceName(): string | null {
 }
 
 export const saveLastSequenceName = (name: string | null) => write(STORAGE_KEYS.lastSequenceName, name);
+
+/** The bridge the user chose with ?bridge= (see bridge/bridgeMode.ts), if any. */
+export function loadBridgeMode(): 'local' | 'virtual' | null {
+  const stored = read(STORAGE_KEYS.bridgeMode);
+  return stored === 'local' || stored === 'virtual' ? stored : null;
+}
+
+export const saveBridgeMode = (mode: 'local' | 'virtual') => write(STORAGE_KEYS.bridgeMode, mode);

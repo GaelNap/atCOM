@@ -1,10 +1,12 @@
 /** Persistence: round trips, and safe fallbacks for missing, corrupt or foreign values. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  loadBridgeMode,
   loadInputHistory,
   loadLastSequenceName,
   loadPortSettings,
   loadUiSettings,
+  saveBridgeMode,
   saveInputHistory,
   saveLastSequenceName,
   savePortSettings,
@@ -41,6 +43,7 @@ describe('storage', () => {
     expect(loadUiSettings()).toEqual(DEFAULT_UI_SETTINGS);
     expect(loadInputHistory()).toEqual([]);
     expect(loadLastSequenceName()).toBeNull();
+    expect(loadBridgeMode()).toBeNull();
   });
 
   it('round-trips every value', () => {
@@ -57,6 +60,8 @@ describe('storage', () => {
     expect(loadLastSequenceName()).toBe('SGP32_Local_Polling.ini');
     saveLastSequenceName(null);
     expect(storage.data.has(STORAGE_KEYS.lastSequenceName)).toBe(false);
+    saveBridgeMode('virtual');
+    expect(loadBridgeMode()).toBe('virtual');
   });
 
   it('ignores corrupt JSON and invalid fields', () => {
@@ -68,6 +73,8 @@ describe('storage', () => {
     expect(loadUiSettings()).toEqual(DEFAULT_UI_SETTINGS);
     storage.setItem(STORAGE_KEYS.inputHistory, JSON.stringify(['AT', 3, null, 'ATI']));
     expect(loadInputHistory()).toEqual(['AT', 'ATI']);
+    storage.setItem(STORAGE_KEYS.bridgeMode, JSON.stringify('remote'));
+    expect(loadBridgeMode()).toBeNull();
   });
 
   it('keeps working when storage throws', () => {

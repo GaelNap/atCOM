@@ -19,24 +19,29 @@ browser (atCOM web app)  ──HTTP + Server-Sent Events──▶  local bridge 
 bolt's *Import from URL*. bolt installs the dependencies and starts the dev server (if it does not,
 run `npm install` and `npm run dev` in its terminal); the preview that opens is the real app.
 
-A WebContainer has no serial ports and cannot reach a process on your machine, so on bolt.new (and
-StackBlitz) the app switches to its **virtual bridge**: the same fake modem the Node bridge uses,
-running inside the page behind the port `FAKE0`, with the sequences of [`sequences/`](sequences)
-bundled in. Open `FAKE0`, pick a sequence under *Sequences in the repository*, **Run sequence**, and
-browse the Terminal, Sequence and APDU exchanges tabs and the exports — everything works except
-talking to a real modem. The right-hand panel says *Virtual bridge · fake modem in the page* in this
-mode. The same mode can be forced anywhere with `?bridge=virtual` on the app's URL (`?bridge=local`
-switches back); the status line and the bridge error card offer both.
+A WebContainer has no serial ports and cannot reach a process on your machine, so there the app
+runs on its **virtual bridge**: the same fake modem the Node bridge uses, running inside the page
+behind the port `FAKE0`, with the sequences of [`sequences/`](sequences) bundled in. Open `FAKE0`,
+pick a sequence under *Sequences in the repository*, **Run sequence**, and browse the Terminal,
+Sequence and APDU exchanges tabs and the exports — everything works except talking to a real modem.
+The right-hand panel says *Virtual bridge · fake modem in the page* in this mode.
+
+The rule: a page served from your own machine (`localhost`, `127.0.0.1`) talks to the local bridge;
+a page served from anywhere else — bolt.new, StackBlitz, a hosted copy — starts on the virtual
+bridge, because it cannot assume a bridge runs on the visitor's machine. One click switches: *use
+the local bridge* in the status line, *Try the fake modem instead* on the bridge error card, or
+`?bridge=local` / `?bridge=virtual` on the URL. The choice is remembered.
 
 [`.bolt/`](.bolt) holds bolt's project files: `prompt` tells its AI what atCOM is and how to run and
 check it there, `ignore` keeps binaries and lockfiles out of its context.
 
-If the preview stays blank: Vite's dev server only answers requests for hostnames it knows
-(`localhost`, IPs, and `server.allowedHosts` in [`vite.config.ts`](vite.config.ts), which lists the
-`.webcontainer-api.io`, `.webcontainer.io` and `.stackblitz.io` preview domains); any other hostname
-gets a 403 *Blocked request. This host is not allowed* and nothing loads — add the domain the preview
-uses. Any other startup error is printed on the page itself (*atCOM could not start*) instead of
-leaving it empty.
+If the preview stays blank, open **`/diag.html`** on the preview's URL: it probes the dev server
+and the app's modules and prints what fails — paste its output in a bug report. Known cause: Vite's
+dev server only answers requests for hostnames it knows (`localhost`, IPs, and `server.allowedHosts`
+in [`vite.config.ts`](vite.config.ts), which lists the `.webcontainer-api.io`, `.webcontainer.io`
+and `.stackblitz.io` preview domains); any other hostname gets a 403 *Blocked request. This host is
+not allowed* and nothing loads — add the domain the preview uses. Any startup error inside the app
+is printed on the page itself (*atCOM could not start*) instead of leaving it empty.
 
 ## Prerequisites
 
@@ -145,7 +150,7 @@ of the bolt.new mode above.
 | Bridge port | `ATCOM_BRIDGE_PORT` environment variable of the bridge (default 8733) |
 | Bridge URL used by the app | `VITE_ATCOM_BRIDGE_URL` at build time (default `http://127.0.0.1:8733`) |
 | Sequences folder | `--sequences <dir>` option of the bridge (default `sequences/`) |
-| Bridge mode | `?bridge=virtual` / `?bridge=local` on the app's URL, or `VITE_ATCOM_BRIDGE_URL=virtual` at build time; WebContainer hosts (bolt.new, StackBlitz) default to virtual |
+| Bridge mode | `?bridge=virtual` / `?bridge=local` on the app's URL (remembered), or `VITE_ATCOM_BRIDGE_URL=virtual` at build time; by default local on `localhost` / `127.0.0.1`, virtual anywhere else |
 
 ## Development
 
@@ -173,6 +178,7 @@ virtual bridge (`?bridge=virtual`).
 
 ```
 .bolt/               bolt.new project files: prompt for its AI, ignore list
+public/diag.html     diagnostics page (server and module probes) for a blank preview
 local-bridge/        serial bridge (Node, serialport) and fake-modem.mjs, the emulator shared with the app
 sequences/           QCOM .ini sequences, served by the bridge (bundled into the virtual bridge)
 reference/           QCOM_V1.6.exe, the original tool (docs/qcom-v1.6-ui.png shows its UI)
