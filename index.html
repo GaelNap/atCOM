@@ -8,6 +8,41 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // A startup error is printed here instead of leaving the page blank: a
+      // module that fails to load or throws never reaches React and its
+      // ErrorBoundary. Only while the root is still empty, so a running app is
+      // never overwritten.
+      (function () {
+        function show(message) {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          var pre = document.createElement('pre');
+          pre.style.cssText =
+            'margin:0;padding:32px;min-height:100vh;box-sizing:border-box;background:#0b0e17;color:#c0c4d4;' +
+            'font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word';
+          pre.textContent =
+            'atCOM could not start\n\n' + message + '\n\nThe browser console has the details. Reload the page once the cause is fixed.';
+          root.appendChild(pre);
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var target = e.target;
+            if (target && target !== window && target.tagName) {
+              if (target.tagName === 'SCRIPT') show('The script ' + (target.src || '(inline)') + ' could not be loaded.');
+              return;
+            }
+            show((e.error && e.error.stack) || e.message || String(e.error));
+          },
+          true
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          var reason = e.reason;
+          show((reason && reason.stack) || String(reason));
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

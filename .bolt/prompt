@@ -4,4 +4,6 @@ Running here (bolt.new / WebContainer): there are no serial ports and the native
 
 Checks after a change: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. scripts/smoke.mjs needs Playwright with Chromium and does not run here. tests/bridge.test.ts spawns the Node bridge on a local port; skip it if the sandbox refuses to bind one.
 
+If the preview stays blank: vite.config.ts lists the preview hostnames (`.webcontainer-api.io`, `.webcontainer.io`, `.stackblitz.io`) in `server.allowedHosts` — Vite answers 403 "Blocked request. This host is not allowed" to any other hostname, so add the preview's domain there if it differs. A startup error is printed on the page itself ("atCOM could not start", from src/components/ErrorBoundary.tsx or the inline script of index.html); its text is what to fix.
+
 Conventions: TypeScript strict, 2-space indent, single quotes, one short header comment per file saying what it is for. Protocol logic stays pure and tested: src/at (line assembly, response classification, AtSession, AT+CSIM decoding), src/sequence (INI parser / writer, runner), tests/ (vitest). React lives in src/components and src/bridge/useAtBridge.ts. Keep the dark card-trace styling and the right-hand ActionPanel layout. Do not modify sequences/*.ini (they are QCOM files used as test fixtures) or anything in reference/.
