@@ -4,7 +4,8 @@
  * card-trace's ActionPanel so both tools are driven from the same place with
  * the same look.
  */
-import { Plug, RefreshCw, Unplug, Usb } from 'lucide-react';
+import { FlaskConical, Plug, RefreshCw, Unplug, Usb } from 'lucide-react';
+import { bridgeModeUrl } from '../bridge/bridgeClient';
 import type { AtBridge } from '../bridge/useAtBridge';
 import type { ExportResult, PortSettings, RunProgress, Sequence } from '../types';
 import { ExportButtons, type ExportKind } from './ExportButtons';
@@ -75,23 +76,37 @@ export function ActionPanel({
         {bridgeState === 'error' ? (
           <div className="p-3 rounded-xl border text-xs bg-[#2a0f12] border-[#452023] text-[#f87171]" data-testid="bridge-status">
             <p className="leading-relaxed">{bridge.bridgeError}</p>
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <GhostButton icon={RefreshCw} onClick={bridge.retry}>
                 Retry
+              </GhostButton>
+              <GhostButton
+                icon={FlaskConical}
+                onClick={() => location.assign(bridgeModeUrl('virtual'))}
+                title="Run atCOM on the fake modem inside this page — no COM port access"
+              >
+                Try the fake modem instead
               </GhostButton>
             </div>
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs text-[#8b92a8] px-1" data-testid="bridge-status">
             <StatusDot tone={bridgeReady ? 'live' : 'pending'} />
-            {bridgeReady ? (
+            {!bridgeReady ? (
+              <span>Connecting…</span>
+            ) : bridge.bridgeMode === 'virtual' ? (
+              <span>
+                Virtual bridge · fake modem in the page ·{' '}
+                <a href={bridgeModeUrl('local')} className="underline decoration-dotted hover:text-[#c0c4d4]">
+                  use the local bridge
+                </a>
+              </span>
+            ) : (
               <span>
                 Bridge connected
                 {bridge.bridgeInfo ? ` · v${bridge.bridgeInfo.version}` : ''}
                 {bridge.bridgeInfo?.fake ? ' · fake modem on' : ''}
               </span>
-            ) : (
-              <span>Connecting…</span>
             )}
           </div>
         )}
@@ -148,8 +163,10 @@ export function ActionPanel({
       <div className="mt-auto p-5 border-t border-[#1e2230]">
         <p className="text-[11px] text-[#3a4058] leading-relaxed">
           Sends AT commands to a USB modem, runs QCOM .ini sequences with one button and decodes AT+CSIM
-          exchanges as APDUs. The atCOM bridge must run on this machine (node local-bridge/atcom-bridge.mjs) to
-          reach the COM ports.
+          exchanges as APDUs.{' '}
+          {bridge.bridgeMode === 'virtual'
+            ? 'This page runs on its built-in fake modem: nothing reaches a COM port. On your own machine, start the atCOM bridge (node local-bridge/atcom-bridge.mjs) to talk to a real modem.'
+            : 'The atCOM bridge must run on this machine (node local-bridge/atcom-bridge.mjs) to reach the COM ports.'}
         </p>
       </div>
     </div>
