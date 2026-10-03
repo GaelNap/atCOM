@@ -12,8 +12,9 @@
  * Usage:
  *   node atcom-bridge.mjs [--fake] [--sequences <dir>]
  *
- *   --fake             add a virtual port FAKE0 backed by a built-in fake
- *                      modem (works even when serialport is not installed)
+ *   --fake             add a virtual port FAKE0 backed by the fake modem of
+ *                      fake-modem.mjs (works even when serialport is not
+ *                      installed)
  *   --sequences <dir>  folder served by GET /sequences (default: ../sequences
  *                      next to this file)
  *   port: 8733, override with the ATCOM_BRIDGE_PORT environment variable
@@ -34,12 +35,12 @@ import { createServer } from 'http';
 import { readdir, readFile, stat } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { FAKE_PATH, FAKE_PORT_INFO, FakeModem } from './fake-modem.mjs';
 
 const VERSION = '0.1.0';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ATCOM_BRIDGE_PORT ?? 8733);
 const BACKLOG_MAX = 5000;
-const FAKE_PATH = 'FAKE0';
 
 // ---------------------------------------------------------------------------
 // Command line
@@ -234,8 +235,8 @@ function openFake(settings) {
     get: async () => ({ cts: true, dsr: true, dcd: false }),
     close: async () => modem.close(),
   };
-  const modem = new FakeModem(buf => {
-    if (current === handle) emit('rx', { t: Date.now(), hex: buf.toString('hex').toUpperCase() });
+  const modem = new FakeModem(bytes => {
+    if (current === handle) emit('rx', { t: Date.now(), hex: Buffer.from(bytes).toString('hex').toUpperCase() });
   });
   return handle;
 }
@@ -305,7 +306,7 @@ async function openPort(body) {
 
 async function listPorts() {
   const ports = [];
-  if (FAKE) ports.push({ path: FAKE_PATH, friendlyName: 'atCOM fake modem', manufacturer: 'atCOM' });
+  if (FAKE) ports.push({ ...FAKE_PORT_INFO });
   if (SerialPort) {
     let found;
     try {
@@ -368,120 +369,8 @@ async function readSequence(name) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Fake modem
-// ---------------------------------------------------------------------------
-
-/** 32 bytes of deterministic GET RESPONSE data: a small ProfileInfoListResponse. */
-const FAKE_GET_RESPONSE = 'BF2D1DA01BE3195A0A983310478407000050089F700101920750726F66696C65';
-
-/**
- * In-process modem emulator behind the virtual port FAKE0, so atCOM can be
- * developed and tested without hardware. Echoes input like a real modem
- * (ATE0 turns echo off), answers a fixed command set, emits a few URCs and
- * splits every answer in two chunks to exercise the line assembler.
- */
-class FakeModem {
-  constructor(onData) {
-    this.onData = onData;
-    this.echo = true;
-    this.buffer = '';
-    this.queue = Promise.resolve();
-    this.timers = new Set();
-    this.closed = false;
-    this.later(2000, () => this.send('\r\n+CEREG: 1\r\n'));
-    this.ring = setInterval(() => this.send('\r\nRING\r\n'), 30000);
-  }
-
-  later(ms, fn) {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      if (!this.closed) fn();
-    }, ms);
-    this.timers.add(timer);
-  }
-
-  wait(ms) {
-    return new Promise(ok => this.later(ms, ok));
-  }
-
-  send(text) {
-    if (!this.closed) this.onData(Buffer.from(text, 'latin1'));
-  }
-
-  /** Sends an answer in two chunks split at a random point. */
-  async sendSplit(text) {
-    const cut = 1 + Math.floor(Math.random() * Math.max(1, text.length - 1));
-    this.send(text.slice(0, cut));
-    await this.wait(5 + Math.floor(Math.random() * 20));
-    this.send(text.slice(cut));
-  }
-
-  write(buf) {
-    const text = buf.toString('latin1');
-    if (this.echo) this.later(2, () => this.send(text));
-    for (const ch of text) {
-      if (ch === '\r' || ch === '\n') {
-        const line = this.buffer.trim();
-        this.buffer = '';
-        if (line) this.queue = this.queue.then(() => this.handle(line)).catch(() => undefined);
-      } else {
-        this.buffer += ch;
-      }
-    }
-  }
-
-  async answer(lines, final, delayMs = 20 + Math.floor(Math.random() * 40)) {
-    await this.wait(delayMs);
-    const text = [...lines, final].map(l => `\r\n${l}\r\n`).join('');
-    await this.sendSplit(text);
-  }
-
-  async handle(line) {
-    const cmd = line.toUpperCase();
-    if (cmd === 'AT') return this.answer([], 'OK');
-    if (cmd === 'ATE0' || cmd === 'ATE1') {
-      await this.answer([], 'OK');
-      this.echo = cmd === 'ATE1';
-      return;
-    }
-    if (cmd.startsWith('AT+CFUN=')) return this.answer([], 'OK', 300);
-    if (cmd.startsWith('AT+CEREG=') || cmd.startsWith('AT+CGDCONT=')) return this.answer([], 'OK');
-    if (cmd === 'AT+CSQ') return this.answer(['+CSQ: 20,99'], 'OK');
-    if (cmd === 'AT+CPIN?') return this.answer(['+CPIN: READY'], 'OK');
-    if (cmd === 'AT+CGDCONT?') return this.answer(['+CGDCONT: 1,"IP","bicsapn","0.0.0.0",0,0'], 'OK');
-    if (cmd === 'AT+QCCID') return this.answer(['+QCCID: 89330100000000000001'], 'OK');
-    if (cmd === 'AT+SLOW') return this.answer([], 'OK', 8000);
-    if (cmd === 'AT+FAIL') return this.answer([], '+CME ERROR: 3');
-    if (cmd.startsWith('AT+CSIM=')) return this.csim(line.slice('AT+CSIM='.length));
-    return this.answer([], 'ERROR');
-  }
-
-  async csim(params) {
-    const m = params.match(/^\s*(\d+)\s*,\s*"([0-9A-Fa-f]*)"\s*$/);
-    if (!m || Number(m[1]) !== m[2].length) return this.answer([], '+CME ERROR: 50');
-    // Anything shorter than a 4-byte header falls through to 6D00.
-    const apdu = m[2].length >= 8 && m[2].length % 2 === 0 ? m[2].toUpperCase() : '';
-    const ins = apdu.slice(2, 4);
-    const p1 = apdu.slice(4, 6);
-    let rsp;
-    if (ins === '70') rsp = p1 === '80' ? '9000' : '019000';
-    else if (ins === 'A4' || ins === 'AA') rsp = '9000';
-    else if (ins === 'E2') rsp = '6120';
-    else if (ins === 'C0') rsp = `${FAKE_GET_RESPONSE}9000`;
-    else if (ins === 'F2') rsp = '620482029000';
-    else if (ins === 'CA') rsp = '9F7001019000';
-    else rsp = '6D00';
-    return this.answer([`+CSIM: ${rsp.length},"${rsp}"`], 'OK');
-  }
-
-  close() {
-    this.closed = true;
-    clearInterval(this.ring);
-    for (const t of this.timers) clearTimeout(t);
-    this.timers.clear();
-  }
-}
+// The fake modem behind FAKE0 lives in fake-modem.mjs, shared with the web
+// app's virtual bridge (src/bridge/virtualBridge.ts).
 
 // ---------------------------------------------------------------------------
 // HTTP server

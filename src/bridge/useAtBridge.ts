@@ -10,6 +10,7 @@ import type { PortSettings, SerialPortInfo } from '../types';
 import { bytesToHex, hexToBytes } from '../utils/hex';
 import { formatSerialSettings } from '../utils/portFormat';
 import {
+  BRIDGE_MODE,
   BRIDGE_UNREACHABLE_MESSAGE,
   BRIDGE_URL,
   closePort,
@@ -20,6 +21,7 @@ import {
   openStream,
   sendBytes,
   setSignals as postSignals,
+  type BridgeMode,
   type BridgeStatus,
   type SequenceFileInfo,
   type StreamStatus,
@@ -38,6 +40,8 @@ export interface PortStatus {
 
 export interface AtBridge {
   bridgeUrl: string;
+  /** 'local': the Node bridge over HTTP; 'virtual': the fake modem inside the page. */
+  bridgeMode: BridgeMode;
   bridgeState: BridgeState;
   bridgeError: string;
   bridgeInfo: BridgeStatus | null;
@@ -280,6 +284,7 @@ export function useAtBridge(): AtBridge {
 
   return {
     bridgeUrl: BRIDGE_URL,
+    bridgeMode: BRIDGE_MODE,
     bridgeState,
     bridgeError,
     bridgeInfo,

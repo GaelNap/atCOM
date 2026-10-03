@@ -34,6 +34,10 @@ Options:
 SELECT, STORE DATA, GET RESPONSE, STATUS, GET DATA…), anything else with `ERROR`. It sends
 `+CEREG: 1` 2 s after the port opens and `RING` every 30 s, and splits every answer in two chunks.
 
+The emulator is `fake-modem.mjs`, plain JavaScript with no Node dependency: the web app bundles the
+same file into its virtual bridge, the mode it uses on bolt.new / StackBlitz where no local bridge
+can run (see the main README).
+
 ## How it works
 
 | request | what it does |

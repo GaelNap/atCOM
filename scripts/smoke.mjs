@@ -4,7 +4,8 @@
  * starts the bridge (--fake) and `vite preview`, opens the app, opens FAKE0,
  * runs SGP32_Local_Polling.ini from the repository list and checks the
  * Sequence, Terminal and APDU tabs, then runs quectel_EG915U.ini (unknown
- * commands must fail without stopping the run).
+ * commands must fail without stopping the run). Finally the first sequence
+ * runs again through the virtual bridge (?bridge=virtual, the bolt.new mode).
  *
  * Usage:  npm run build && node scripts/smoke.mjs [--headed]
  *
@@ -245,6 +246,33 @@ async function main() {
     await page.locator('#sequence-view').getByText('saved.ini').waitFor({ timeout: 5000 });
     const after = await rowState();
     check(JSON.stringify(after) === JSON.stringify(before), `saved and reloaded list is identical (${after.length} rows)`);
+
+    // --- virtual bridge (bolt.new mode) -------------------------------------
+    log('running SGP32_Local_Polling.ini through the virtual bridge (?bridge=virtual)');
+    await page.goto(`${APP}/?bridge=virtual`);
+    await page.getByText('Virtual bridge').waitFor({ timeout: 10000 });
+    check(true, 'status line shows the virtual bridge');
+    await page.getByLabel('Port', { exact: true }).selectOption('FAKE0');
+    await page.getByRole('button', { name: 'Open port' }).click();
+    await page.getByRole('button', { name: 'Close port' }).waitFor({ timeout: 5000 });
+    await page.getByLabel('Sequences in the repository').selectOption('SGP32_Local_Polling.ini');
+    await page.locator('#sequence-view').waitFor();
+    await page.getByRole('button', { name: 'Run sequence' }).click();
+    await progress.getByText(/Done in/).waitFor({ timeout: 20000 });
+    const virtualStatuses = await page.locator('[data-testid=sequence-rows] [data-row-status]').evaluateAll(els =>
+      els.map(e => e.getAttribute('data-row-status'))
+    );
+    check(
+      virtualStatuses.length === 5 && virtualStatuses.every(s => s === 'ok'),
+      `virtual bridge: 5 rows OK (${virtualStatuses.join(', ')})`
+    );
+    await page.getByRole('button', { name: 'APDU exchanges', exact: true }).click();
+    const virtualSws = await page.locator('[data-testid=apdu-rows] [data-sw]').evaluateAll(els => els.map(e => e.getAttribute('data-sw')));
+    check(virtualSws.join(',') === '9000,9000,6D00,9000,9000', `virtual bridge: status words ${virtualSws.join(', ')}`);
+    await page.getByRole('link', { name: 'use the local bridge' }).click();
+    await page.getByText('Bridge connected').waitFor({ timeout: 10000 });
+    check(/[?&]bridge=local/.test(page.url()), 'the status line switches back to the local bridge');
+
     check(pageErrors.length === 0, `no page errors${pageErrors.length ? `: ${pageErrors.join('; ')}` : ''}`);
   } finally {
     await browser.close();

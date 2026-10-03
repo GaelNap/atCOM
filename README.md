@@ -13,6 +13,24 @@ card-trace's SIMtrace bridge.
 browser (atCOM web app)  ──HTTP + Server-Sent Events──▶  local bridge (127.0.0.1:8733)  ──serial──▶  USB modem
 ```
 
+## Try it in bolt.new (no hardware, nothing to install)
+
+[**Open atCOM in bolt.new**](https://bolt.new/github.com/GaelNap/atCOM) — or paste this repository's URL in
+bolt's *Import from URL*. bolt installs the dependencies and starts the dev server (if it does not,
+run `npm install` and `npm run dev` in its terminal); the preview that opens is the real app.
+
+A WebContainer has no serial ports and cannot reach a process on your machine, so on bolt.new (and
+StackBlitz) the app switches to its **virtual bridge**: the same fake modem the Node bridge uses,
+running inside the page behind the port `FAKE0`, with the sequences of [`sequences/`](sequences)
+bundled in. Open `FAKE0`, pick a sequence under *Sequences in the repository*, **Run sequence**, and
+browse the Terminal, Sequence and APDU exchanges tabs and the exports — everything works except
+talking to a real modem. The right-hand panel says *Virtual bridge · fake modem in the page* in this
+mode. The same mode can be forced anywhere with `?bridge=virtual` on the app's URL (`?bridge=local`
+switches back); the status line and the bridge error card offer both.
+
+[`.bolt/`](.bolt) holds bolt's project files: `prompt` tells its AI what atCOM is and how to run and
+check it there, `ignore` keeps binaries and lockfiles out of its context.
+
 ## Prerequisites
 
 - Node.js ≥ 18 (with npm)
@@ -109,7 +127,9 @@ adds a virtual port `FAKE0` that echoes commands and answers `AT`, `AT+CSQ`, `AT
 a scripted set of `AT+CSIM` APDUs (MANAGE CHANNEL, SELECT, STORE DATA, GET RESPONSE, STATUS…),
 `AT+SLOW` (after 8 s) and `AT+FAIL` (`+CME ERROR: 3`); anything else gets `ERROR`. It also sends
 `+CEREG: 1` two seconds after opening and `RING` every 30 s. It works even when `serialport` is not
-installed, which makes it the way to develop and test atCOM in CI or in a cloud session.
+installed, which makes it the way to develop and test atCOM in CI or in a cloud session. The emulator
+itself is [`local-bridge/fake-modem.mjs`](local-bridge/fake-modem.mjs), shared with the virtual bridge
+of the bolt.new mode above.
 
 ## Configuration
 
@@ -118,6 +138,7 @@ installed, which makes it the way to develop and test atCOM in CI or in a cloud 
 | Bridge port | `ATCOM_BRIDGE_PORT` environment variable of the bridge (default 8733) |
 | Bridge URL used by the app | `VITE_ATCOM_BRIDGE_URL` at build time (default `http://127.0.0.1:8733`) |
 | Sequences folder | `--sequences <dir>` option of the bridge (default `sequences/`) |
+| Bridge mode | `?bridge=virtual` / `?bridge=local` on the app's URL, or `VITE_ATCOM_BRIDGE_URL=virtual` at build time; WebContainer hosts (bolt.new, StackBlitz) default to virtual |
 
 ## Development
 
@@ -138,16 +159,18 @@ npm run build && node scripts/smoke.mjs
 
 It opens `FAKE0`, runs `SGP32_Local_Polling.ini` and `quectel_EG915U.ini` from the repository list,
 checks the Sequence, Terminal and APDU tabs and the three exports, then the persistence of the
-settings and a Save .ini / reload round trip.
+settings and a Save .ini / reload round trip, and finally runs the first sequence again through the
+virtual bridge (`?bridge=virtual`).
 
 ### Layout
 
 ```
-local-bridge/        serial bridge + fake modem (Node, serialport)
-sequences/           QCOM .ini sequences, served by the bridge
+.bolt/               bolt.new project files: prompt for its AI, ignore list
+local-bridge/        serial bridge (Node, serialport) and fake-modem.mjs, the emulator shared with the app
+sequences/           QCOM .ini sequences, served by the bridge (bundled into the virtual bridge)
 reference/           QCOM_V1.6.exe, the original tool (docs/qcom-v1.6-ui.png shows its UI)
 src/at/              AT protocol: line assembly, response classification, AtSession, AT+CSIM decoding
-src/bridge/          bridge client (fetch + EventSource) and the useAtBridge hook
+src/bridge/          bridge API: httpBridge (fetch + EventSource), virtualBridge (fake modem in the page), bridgeMode, useAtBridge
 src/sequence/        INI parser / writer and the sequence runner
 src/components/      ActionPanel, Terminal / Sequence / APDU views, shared UI pieces
 src/utils/           exports, save dialog, persistence, formatting

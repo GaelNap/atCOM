@@ -1,0 +1,7 @@
+# Kept out of bolt's AI context (not out of the build): binaries, lockfiles and the long brief.
+reference/
+docs/
+PLAN.md
+package-lock.json
+local-bridge/package-lock.json
+dist/
