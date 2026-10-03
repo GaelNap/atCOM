@@ -1,20 +1,27 @@
 /**
  * Which bridge the page talks to: the local Node bridge over HTTP, or the
- * virtual bridge inside the page (fake modem, no serial ports). The choice is
- * made once, when the app loads:
- *   1. `?bridge=virtual` / `?bridge=local` on the page URL;
- *   2. `VITE_ATCOM_BRIDGE_URL=virtual` at build time;
- *   3. a WebContainer host (bolt.new, StackBlitz), where no local process can
- *      be reached, is virtual;
- *   4. otherwise local.
+ * virtual bridge inside the page (fake modem, no serial ports). Decided once,
+ * when the app loads:
+ *   1. `?bridge=virtual` / `?bridge=local` on the page URL — and remembered;
+ *   2. the remembered choice;
+ *   3. `VITE_ATCOM_BRIDGE_URL=virtual` at build time;
+ *   4. a page served from this machine (localhost, 127.0.0.1, a file) can
+ *      reach a local bridge: local. A page served from anywhere else —
+ *      bolt.new, StackBlitz, a hosted copy — cannot assume one: virtual.
+ * The status line and the bridge error card switch with one click.
  */
+import { loadBridgeMode, saveBridgeMode } from '../utils/storage';
 
 export type BridgeMode = 'local' | 'virtual';
 
 export const BRIDGE_MODE_PARAM = 'bridge';
 
-/** Preview hosts of browser-side containers: the page runs where no local bridge can be reached. */
-const WEB_CONTAINER_HOST = /(^|\.)(webcontainer-api\.io|webcontainer\.io|stackblitz\.io)$/i;
+export const isBridgeMode = (value: unknown): value is BridgeMode => value === 'local' || value === 'virtual';
+
+const LOCAL_HOST = /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|::1)$/i;
+
+/** True for a page served from this machine ('' is a file:// page). */
+export const isLocalHost = (hostname: string): boolean => hostname === '' || LOCAL_HOST.test(hostname);
 
 export interface BridgeModeInputs {
   /** location.search */
@@ -23,14 +30,16 @@ export interface BridgeModeInputs {
   hostname: string;
   /** VITE_ATCOM_BRIDGE_URL */
   env?: string;
+  /** The remembered choice, if any. */
+  stored?: BridgeMode | null;
 }
 
-export function resolveBridgeMode({ search, hostname, env }: BridgeModeInputs): BridgeMode {
+export function resolveBridgeMode({ search, hostname, env, stored }: BridgeModeInputs): BridgeMode {
   const param = new URLSearchParams(search).get(BRIDGE_MODE_PARAM);
-  if (param === 'virtual' || param === 'local') return param;
+  if (isBridgeMode(param)) return param;
+  if (stored) return stored;
   if (env === 'virtual') return 'virtual';
-  if (WEB_CONTAINER_HOST.test(hostname)) return 'virtual';
-  return 'local';
+  return isLocalHost(hostname) ? 'local' : 'virtual';
 }
 
 /** The page's URL with the mode forced, so the choice survives reloads. */
@@ -40,11 +49,17 @@ export function bridgeModeUrl(mode: BridgeMode, href: string = location.href): s
   return url.toString();
 }
 
-export const BRIDGE_MODE: BridgeMode =
-  typeof location === 'undefined'
-    ? 'local'
-    : resolveBridgeMode({
-        search: location.search,
-        hostname: location.hostname,
-        env: import.meta.env.VITE_ATCOM_BRIDGE_URL as string | undefined,
-      });
+function currentBridgeMode(): BridgeMode {
+  if (typeof location === 'undefined') return 'local';
+  const mode = resolveBridgeMode({
+    search: location.search,
+    hostname: location.hostname,
+    env: import.meta.env.VITE_ATCOM_BRIDGE_URL as string | undefined,
+    stored: loadBridgeMode(),
+  });
+  // A mode asked for in the URL is kept for the next visits without it.
+  if (isBridgeMode(new URLSearchParams(location.search).get(BRIDGE_MODE_PARAM))) saveBridgeMode(mode);
+  return mode;
+}
+
+export const BRIDGE_MODE: BridgeMode = currentBridgeMode();

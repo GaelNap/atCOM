@@ -5,10 +5,11 @@
  * settings and wires the bridge hook to the views.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, ListChecks, Terminal } from 'lucide-react';
+import { FileText, ListChecks, Terminal, Usb } from 'lucide-react';
 import { ActionPanel } from './components/ActionPanel';
 import { ApduView } from './components/ApduView';
 import type { ExportKind } from './components/ExportButtons';
+import { ComPortView } from './components/ComPortView';
 import { SequenceView } from './components/SequenceView';
 import { TerminalView } from './components/TerminalView';
 import { useAtBridge } from './bridge/useAtBridge';
@@ -41,6 +42,7 @@ import {
 } from './types';
 
 const TABS: { id: TabId; label: string; icon: typeof FileText }[] = [
+  { id: 'port', label: 'COM port', icon: Usb },
   { id: 'terminal', label: 'Terminal', icon: Terminal },
   { id: 'sequence', label: 'Sequence', icon: ListChecks },
   { id: 'apdu', label: 'APDU exchanges', icon: FileText },
@@ -211,6 +213,9 @@ function App() {
       </div>
 
       <div className="flex-1 flex overflow-hidden">
+        <div className={`flex-1 min-w-0 ${activeTab === 'port' ? 'flex' : 'hidden'}`}>
+          <ComPortView bridge={bridge} settings={portSettings} onSettingsChange={updatePortSettings} />
+        </div>
         <div className={`flex-1 min-w-0 ${activeTab === 'terminal' ? 'flex' : 'hidden'}`}>
           <TerminalView
             entries={snapshot.entries}
@@ -251,8 +256,6 @@ function App() {
         </div>
         <ActionPanel
           bridge={bridge}
-          settings={portSettings}
-          onSettingsChange={updatePortSettings}
           sequence={sequence}
           onSequenceLoad={loadSequence}
           onSequencePick={pickSequence}

@@ -1,37 +1,49 @@
 /**
- * Choice of the bridge the page talks to: URL parameter, build-time setting,
- * WebContainer host detection, then the local bridge by default.
+ * Choice of the bridge the page talks to: URL parameter, remembered choice,
+ * build-time setting, then local only for a page served from this machine.
  */
 import { describe, expect, it } from 'vitest';
-import { bridgeModeUrl, resolveBridgeMode } from '../src/bridge/bridgeMode';
+import { bridgeModeUrl, isLocalHost, resolveBridgeMode } from '../src/bridge/bridgeMode';
 
 const local = { search: '', hostname: 'localhost' };
 const boltPreview = 'zp1v56uxy8rdx5ypatb0ockcb9tr6a-oci3--5173--96435430.local-credentialless.webcontainer-api.io';
 
+describe('isLocalHost', () => {
+  it('knows the names of this machine', () => {
+    for (const h of ['localhost', 'LOCALHOST', 'app.localhost', '127.0.0.1', '127.1.2.3', '0.0.0.0', '[::1]', '']) {
+      expect(isLocalHost(h), h).toBe(true);
+    }
+    for (const h of ['192.168.1.20', '10.0.0.5', 'atcom.example.com', 'localhost.example.com', boltPreview]) {
+      expect(isLocalHost(h), h).toBe(false);
+    }
+  });
+});
+
 describe('resolveBridgeMode', () => {
-  it('defaults to the local bridge', () => {
+  it('is local on this machine, virtual anywhere else', () => {
     expect(resolveBridgeMode(local)).toBe('local');
     expect(resolveBridgeMode({ ...local, hostname: '127.0.0.1' })).toBe('local');
-    expect(resolveBridgeMode({ ...local, hostname: 'atcom.example.com' })).toBe('local');
+    expect(resolveBridgeMode({ search: '', hostname: boltPreview })).toBe('virtual');
+    expect(resolveBridgeMode({ search: '', hostname: 'abc--4173--def.local-corp.webcontainer.io' })).toBe('virtual');
+    expect(resolveBridgeMode({ search: '', hostname: 'gaelnap.github.io' })).toBe('virtual');
+    expect(resolveBridgeMode({ search: '', hostname: '192.168.1.20' })).toBe('virtual');
   });
 
   it('follows ?bridge= before anything else', () => {
     expect(resolveBridgeMode({ ...local, search: '?bridge=virtual' })).toBe('virtual');
-    expect(resolveBridgeMode({ search: '?tab=apdu&bridge=local', hostname: boltPreview, env: 'virtual' })).toBe('local');
+    expect(resolveBridgeMode({ search: '?tab=apdu&bridge=local', hostname: boltPreview, env: 'virtual', stored: 'virtual' })).toBe('local');
     expect(resolveBridgeMode({ ...local, search: '?bridge=nonsense' })).toBe('local');
+  });
+
+  it('then the remembered choice', () => {
+    expect(resolveBridgeMode({ ...local, stored: 'virtual' })).toBe('virtual');
+    expect(resolveBridgeMode({ search: '', hostname: boltPreview, stored: 'local', env: 'virtual' })).toBe('local');
+    expect(resolveBridgeMode({ ...local, stored: null })).toBe('local');
   });
 
   it('honours VITE_ATCOM_BRIDGE_URL=virtual, but not a bridge URL', () => {
     expect(resolveBridgeMode({ ...local, env: 'virtual' })).toBe('virtual');
     expect(resolveBridgeMode({ ...local, env: 'http://127.0.0.1:9000' })).toBe('local');
-  });
-
-  it('goes virtual on WebContainer previews (bolt.new, StackBlitz)', () => {
-    for (const hostname of [boltPreview, 'abc--4173--def.local-corp.webcontainer.io', 'project.stackblitz.io']) {
-      expect(resolveBridgeMode({ search: '', hostname }), hostname).toBe('virtual');
-    }
-    // Only as a suffix: a look-alike domain is not a container.
-    expect(resolveBridgeMode({ search: '', hostname: 'webcontainer-api.io.example.com' })).toBe('local');
   });
 });
 
