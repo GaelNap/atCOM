@@ -17,10 +17,10 @@ export const BTN_RED = `${BUTTON_BASE} bg-[#dc2626] hover:bg-[#b91c1c] text-whit
 export const BTN_SECONDARY = `${BUTTON_BASE} bg-[#1a1f2e] hover:bg-[#222838] disabled:hover:bg-[#1a1f2e] text-[#c0c4d4] border border-[#252a3a]`;
 
 export const SELECT_CLASS =
-  'w-full px-3 py-2 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono focus:outline-none focus:border-[#3b82f6] transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'w-full px-3 py-2 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono focus:outline-hidden focus:border-[#3b82f6] transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const INPUT_CLASS =
-  'bg-[#161a26] border border-[#252a3a] rounded-lg text-sm text-[#c8ccd8] placeholder-[#3a4058] focus:outline-none focus:border-[#3b82f6] focus:ring-1 focus:ring-[#3b82f6]/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'bg-[#161a26] border border-[#252a3a] rounded-lg text-sm text-[#c8ccd8] placeholder-[#3a4058] focus:outline-hidden focus:border-[#3b82f6] focus:ring-1 focus:ring-[#3b82f6]/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const HEADER_CELL = 'px-4 py-2 text-xs font-semibold text-[#6b7290] uppercase tracking-wider';
 

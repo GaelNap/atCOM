@@ -45,7 +45,8 @@ is printed on the page itself (*atCOM could not start*) instead of leaving it em
 
 ## Prerequisites
 
-- Node.js ≥ 18 (with npm)
+- Node.js 22.12 or newer (with npm): Vite 8 needs 20.19+ and Vitest 5 needs 22.12+ (the bridge alone
+  still runs on Node 18)
 - A modem with a USB AT port — or none at all: the bridge has a built-in fake modem
 
 ## Install
@@ -161,6 +162,12 @@ npm test                                  # vitest: protocol, INI, runner, CSIM,
 npm run build
 node --check local-bridge/atcom-bridge.mjs
 ```
+
+The app builds with **Vite 8** and is styled with **Tailwind CSS 4** through the `@tailwindcss/vite`
+plugin. Tailwind is configured CSS-first in [`src/index.css`](src/index.css) (`@theme` for the fonts
+and line heights); there is no `tailwind.config.js` and no PostCSS config. Custom CSS in that file
+stays inside `@layer base`: Tailwind 4 uses native cascade layers, so an unlayered rule would override
+every utility class.
 
 End-to-end check in a real browser, with the fake modem (needs Playwright with Chromium, local or
 global):

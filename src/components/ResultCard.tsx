@@ -28,7 +28,7 @@ export function ResultCard({
       <button
         onClick={onClose}
         title="Dismiss"
-        className={`absolute top-2 right-2 p-1 rounded transition-colors ${
+        className={`absolute top-2 right-2 p-1 rounded-sm transition-colors ${
           isSuccess ? 'text-[#4ade80]/60 hover:text-[#4ade80] hover:bg-[#134029]' : 'text-[#fbbf24]/60 hover:text-[#fbbf24] hover:bg-[#3d2c0c]'
         }`}
       >

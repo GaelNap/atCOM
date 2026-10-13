@@ -107,10 +107,10 @@ export function ApduView({ exchanges }: ApduViewProps) {
                 <span className="text-[#4a5068] text-[12px] font-mono shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                   {String(position.get(ex.id) ?? 0).padStart(3, '0')}
                 </span>
-                <span className={isOpen ? 'break-words' : 'truncate'}>{command.instructionName}</span>
+                <span className={isOpen ? 'wrap-break-word' : 'truncate'}>{command.instructionName}</span>
                 {!command.lengthOk && (
                   <span
-                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded border tracking-wider bg-[#281d0d] text-[#fbbf24] border-[#40300a] shrink-0"
+                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border tracking-wider bg-[#281d0d] text-[#fbbf24] border-[#40300a] shrink-0"
                     title={
                       command.hex.length % 2
                         ? `Odd number of hex digits (${command.hex.length}) — not a whole APDU`
@@ -129,7 +129,7 @@ export function ApduView({ exchanges }: ApduViewProps) {
                   <span className={cell}>{command.hex || '—'}</span>
                   <CopyButton text={command.hex} />
                 </div>
-                {isOpen && <p className="text-[11px] text-[#8b92a8] mt-1 break-words">{describeApduHeader(command)}</p>}
+                {isOpen && <p className="text-[11px] text-[#8b92a8] mt-1 wrap-break-word">{describeApduHeader(command)}</p>}
               </div>
               <div
                 className="px-4 py-1 text-xs text-[#fbbf24] font-mono border-l border-[#171b27] min-w-0"
@@ -140,7 +140,7 @@ export function ApduView({ exchanges }: ApduViewProps) {
                   <CopyButton text={response?.hex ?? ''} />
                 </div>
                 {isOpen && (
-                  <p className="text-[11px] text-[#8b92a8] mt-1 break-words">
+                  <p className="text-[11px] text-[#8b92a8] mt-1 wrap-break-word">
                     {response
                       ? `Data ${response.data || '—'} · SW ${response.sw || '—'}${response.lengthOk ? '' : ` · announced length ${response.declaredLength}`}`
                       : noResponseText}
@@ -153,7 +153,7 @@ export function ApduView({ exchanges }: ApduViewProps) {
                 data-sw={response?.sw ?? ''}
               >
                 <div className="truncate">{response ? swLabel(response.sw) : '—'}</div>
-                {isOpen && response && <p className="text-[11px] text-[#8b92a8] mt-1 break-words font-sans">{response.swMeaning}</p>}
+                {isOpen && response && <p className="text-[11px] text-[#8b92a8] mt-1 wrap-break-word font-sans">{response.swMeaning}</p>}
               </div>
             </div>
           );

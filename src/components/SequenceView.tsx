@@ -22,10 +22,10 @@ const STATUS_BADGES: Record<RowStatus, { label: string; className: string }> = {
 const GRID = 'grid-cols-[40px_44px_1fr_64px_64px_96px_120px_1fr]';
 
 const SMALL_INPUT =
-  'w-20 px-2 py-1.5 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono placeholder-[#3a4058] focus:outline-none focus:border-[#3b82f6] disabled:opacity-50';
+  'w-20 px-2 py-1.5 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono placeholder-[#3a4058] focus:outline-hidden focus:border-[#3b82f6] disabled:opacity-50';
 
 const CELL_INPUT =
-  'w-full px-2 py-0.5 bg-transparent border border-transparent rounded text-xs font-mono placeholder-[#3a4058] hover:border-[#252a3a] focus:bg-[#161a26] focus:border-[#3b82f6] focus:outline-none disabled:hover:border-transparent';
+  'w-full px-2 py-0.5 bg-transparent border border-transparent rounded-sm text-xs font-mono placeholder-[#3a4058] hover:border-[#252a3a] focus:bg-[#161a26] focus:border-[#3b82f6] focus:outline-hidden disabled:hover:border-transparent';
 
 interface SequenceViewProps {
   sequence: Sequence | null;
@@ -289,7 +289,7 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
                   onClick={() => removeRow(row.id)}
                   disabled={running}
                   title="Remove this command"
-                  className="hidden group-hover:block p-0.5 rounded hover:bg-[#252a3a] text-[#6b7290] hover:text-[#f87171] disabled:opacity-40"
+                  className="hidden group-hover:block p-0.5 rounded-sm hover:bg-[#252a3a] text-[#6b7290] hover:text-[#f87171] disabled:opacity-40"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -339,7 +339,7 @@ export function SequenceView({ sequence, progress, running, onChange, onNew, onC
                 />
               </div>
               <div className="px-4 py-1 border-l border-[#171b27]">
-                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border tracking-wider ${badge.className}`}>
+                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border tracking-wider ${badge.className}`}>
                   {badge.label}
                 </span>
               </div>

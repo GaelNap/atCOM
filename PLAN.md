@@ -4,6 +4,11 @@
 > capable coding agent) to build the application in this repository, phase by phase, with a
 > commit at the end of every phase. Read the whole document once before writing any code.
 
+> **Toolchain note (October 2026).** The app has since moved to Vite 8 and Tailwind CSS 4 (the
+> `@tailwindcss/vite` plugin, CSS-first configuration in `src/index.css`). Where this brief names
+> Vite 5, Tailwind 3, `tailwind.config.js`, `postcss.config.js`, `autoprefixer` or the `@tailwind`
+> directives, `package.json`, `vite.config.ts` and `src/index.css` are authoritative.
+
 ---
 
 ## 0. How to work from this document

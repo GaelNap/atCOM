@@ -296,7 +296,7 @@ export function TerminalView({
             >
               <div className="px-3 py-1 flex items-center gap-1.5">
                 <span
-                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border tracking-wider ${TYPE_BADGES[entry.kind]}`}
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border tracking-wider ${TYPE_BADGES[entry.kind]}`}
                 >
                   {entry.kind}
                 </span>
@@ -357,7 +357,7 @@ export function TerminalView({
             disabled={!ui.sendWithEnter}
             title="Line ending appended by Send with Enter (and by sequence rows with Enter)"
             aria-label="Line ending"
-            className="px-2 py-1 bg-[#161a26] border border-[#252a3a] rounded-lg text-[11px] text-[#8b92a8] font-mono focus:outline-none focus:border-[#3b82f6] disabled:opacity-40"
+            className="px-2 py-1 bg-[#161a26] border border-[#252a3a] rounded-lg text-[11px] text-[#8b92a8] font-mono focus:outline-hidden focus:border-[#3b82f6] disabled:opacity-40"
           >
             <option value="cr">CR</option>
             <option value="crlf">CRLF</option>
