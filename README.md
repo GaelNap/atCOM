@@ -26,6 +26,9 @@ pick a sequence under *Sequences in the repository*, **Run sequence**, and brows
 Sequence and APDU exchanges tabs and the exports — everything works except talking to a real modem.
 The right-hand panel says *Virtual bridge · fake modem in the page* in this mode.
 
+The first `npm run dev` in a fresh WebContainer takes a few seconds longer: Vite 8's bundler, Rolldown,
+cannot load its native binary there and downloads its WebAssembly build instead (it needs network).
+
 The rule: a page served from your own machine (`localhost`, `127.0.0.1`) talks to the local bridge;
 a page served from anywhere else — bolt.new, StackBlitz, a hosted copy — starts on the virtual
 bridge, because it cannot assume a bridge runs on the visitor's machine. One click switches: *use
@@ -45,8 +48,9 @@ is printed on the page itself (*atCOM could not start*) instead of leaving it em
 
 ## Prerequisites
 
-- Node.js 22.12 or newer (with npm): Vite 8 needs 20.19+ and Vitest 5 needs 22.12+ (the bridge alone
-  still runs on Node 18)
+- Node.js 22.12 or newer (with npm): Vite 8 needs 20.19+ and Vitest 5 needs 22.12+
+- A recent browser: Chrome or Edge 111+, Firefox 128+, Safari 16.4+ (the floor of Tailwind CSS 4 and
+  of Vite 8's default build target)
 - A modem with a USB AT port — or none at all: the bridge has a built-in fake modem
 
 ## Install

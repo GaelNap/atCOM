@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 // to any hostname it does not know, and the preview stays blank.
 const CONTAINER_HOSTS = ['.webcontainer-api.io', '.webcontainer.io', '.stackblitz.io'];
 
-// https://vitejs.dev/config/
+// https://vite.dev/config/
 export default defineConfig({
   // Tailwind CSS v4 runs as a Vite plugin; its configuration lives in src/index.css.
   plugins: [react(), tailwindcss()],

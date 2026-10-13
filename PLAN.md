@@ -573,7 +573,7 @@ exercise the line assembler.
   files of Appendix B verbatim, `src/index.css`, `main.tsx`, `CopyButton.tsx`,
   `file-system-access.d.ts`, `etsiInstructions.ts`; write `index.html` with the atCOM title;
   `App.tsx` with the three empty tabs and the ActionPanel header + footer only.
-- `README.md`: purpose, prerequisites (Node ≥ 18), `npm install`, start the bridge, `npm run dev`,
+- `README.md`: purpose, prerequisites (Node ≥ 22.12), `npm install`, start the bridge, `npm run dev`,
   where the sequences live, how to use the fake modem.
 - **Gate**: `npm run lint`, `npm run typecheck`, `npm run build` pass; the app renders the shell.
 - Commit: `Scaffold atCOM web app from the card-trace template`.
@@ -679,8 +679,8 @@ hover `#3a4058`). Selection `#3b82f6` on white.
 | Red (stop/close) button | `bg-[#dc2626] hover:bg-[#b91c1c] shadow-[#dc2626]/20` |
 | Secondary button | `bg-[#1a1f2e] hover:bg-[#222838] text-[#c0c4d4] font-medium rounded-xl border border-[#252a3a] disabled:opacity-40 disabled:cursor-not-allowed` |
 | Ghost small button | `text-[11px] px-2.5 py-1.5 rounded-lg border bg-[#161a26] border-[#252a3a] text-[#6b7290] hover:text-[#c0c4d4]` |
-| Text input | `bg-[#161a26] border border-[#252a3a] rounded-lg text-sm text-[#c8ccd8] placeholder-[#3a4058] focus:outline-none focus:border-[#3b82f6] focus:ring-1 focus:ring-[#3b82f6]/30` |
-| Select | `px-3 py-2 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono focus:outline-none focus:border-[#3b82f6]` |
+| Text input | `bg-[#161a26] border border-[#252a3a] rounded-lg text-sm text-[#c8ccd8] placeholder-[#3a4058] focus:outline-hidden focus:border-[#3b82f6] focus:ring-1 focus:ring-[#3b82f6]/30` |
+| Select | `px-3 py-2 bg-[#161a26] border border-[#252a3a] rounded-lg text-xs text-[#c8ccd8] font-mono focus:outline-hidden focus:border-[#3b82f6]` |
 | Mono textarea | `bg-[#0b0e17] border-[#252a3a] text-xs text-[#5eead4] font-mono resize-y` |
 | Checkbox | `accent-[#3b82f6]` |
 | Field label | `text-[11px] text-[#6b7290] uppercase tracking-wider font-semibold mb-1.5` |
